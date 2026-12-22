@@ -654,15 +654,18 @@ io.on('connection', (socket) => {
         connection.on('like', data => {
           const usuario = data.user?.nickname || data.user?.uniqueId || data.nickname || 'Usuario';
           const count = Number(data.likeCount) || 1;
-        
-          // Sincroniza con el total REAL de TikTok Live si está disponible
           const realTotal = Number(data.totalLikeCount) || 0;
-          if (realTotal > totalLikes) {
-            totalLikes = realTotal;
+        
+          // Sincroniza siempre con el contador real total de TikTok
+          if (realTotal > 0) {
+            if (realTotal > totalLikes) {
+              totalLikes = realTotal;
+            }
           } else {
             totalLikes += count;
           }
         
+          // Acumula para el Top 3 de tappers
           likesByUser[usuario] = (likesByUser[usuario] || 0) + count;
           emitStats();
         
