@@ -652,16 +652,24 @@ io.on('connection', (socket) => {
         });
 
         connection.on('like', data => {
-            const usuario = data.user?.nickname || data.user?.uniqueId || data.nickname || data.uniqueId || 'Alguien';
-            const count = data.likeCount || 1;
+          const usuario = data.user?.nickname || data.user?.uniqueId || data.nickname || 'Usuario';
+          const count = Number(data.likeCount) || 1;
+        
+          // Sincroniza con el total REAL de TikTok Live si está disponible
+          const realTotal = Number(data.totalLikeCount) || 0;
+          if (realTotal > totalLikes) {
+            totalLikes = realTotal;
+          } else {
             totalLikes += count;
-            likesByUser[usuario] = (likesByUser[usuario] || 0) + count;
-            emitStats();
-
-            if (!firstTappers.has(usuario)) {
-                firstTappers.add(usuario);
-                io.emit('firstTap', { usuario });
-            }
+          }
+        
+          likesByUser[usuario] = (likesByUser[usuario] || 0) + count;
+          emitStats();
+        
+          if (!firstTappers.has(usuario)) {
+            firstTappers.add(usuario);
+            io.emit('firstTap', { usuario });
+          }
         });
 
         connection.on('gift', data => {
