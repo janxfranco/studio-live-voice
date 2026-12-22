@@ -59,7 +59,8 @@ let overlayConfig = loadJSON(OVERLAY_DB, {
         taps:    { show: true, x: 5,  y: 15, scale: 1 },
         donors:  { show: true, x: 55, y: 15, scale: 1 },
         info:    { show: true, x: 5,  y: 35, scale: 1 },
-        alertas: { show: true, x: 10, y: 50, scale: 1 }
+        alertas: { show: true, x: 10, y: 50, scale: 1 },
+        lastGift:{ show: true, x: 5,  y: 65, scale: 1 }
     }
 });
 
@@ -70,6 +71,8 @@ let likeGoal = 1000;
 let likesByUser = {};
 let coinsByUser = {};
 let firstTappers = new Set();
+let lastGiftData = null;
+let globalVolume = 1.0;
 
 function getTop3(obj) {
     return Object.entries(obj)
@@ -84,7 +87,8 @@ function emitStats() {
         totalCoins,
         likeGoal,
         topTappers: getTop3(likesByUser),
-        topDonors: getTop3(coinsByUser)
+        topDonors: getTop3(coinsByUser),
+        lastGift: lastGiftData
     });
 }
 
@@ -94,7 +98,28 @@ function resetLiveCounters() {
     likesByUser = {};
     coinsByUser = {};
     firstTappers = new Set();
+    lastGiftData = null;
     emitStats();
+}
+
+// Helper para verificar el token JWT del usuario
+async function getAuthUser(req) {
+    if (!supabase) return null;
+    const authHeader = req.headers.authorization || '';
+    const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+    if (!token) return null;
+    try {
+        const { data, error } = await supabase.auth.getUser(token);
+        if (error || !data?.user) return null;
+        return data.user;
+    } catch (e) {
+        return null;
+    }
+}
+
+function genAdminCode() {
+    const num = Math.floor(1000 + Math.random() * 9000);
+    return `ADMIN-${num}`;
 }
 
 app.get('/', (req, res) => {
@@ -111,9 +136,7 @@ app.post('/api/auth/register', async (req, res) => {
         const { data, error } = await supabase.auth.signUp({
             email: email.trim(),
             password,
-            options: {
-                data: { full_name: (full_name || '').trim() }
-            }
+            options: { data: { full_name: (full_name || '').trim() } }
         });
         if (error) return res.status(400).json({ error: error.message });
 
@@ -140,26 +163,194 @@ app.post('/api/auth/login', async (req, res) => {
         });
         if (error) return res.status(401).json({ error: error.message });
 
-        res.json({
-            ok: true,
-            user: data.user,
-            session: data.session
-        });
+        res.json({ ok: true, user: data.user, session: data.session });
     } catch (err) {
         res.status(500).json({ error: err.message });
     }
 });
 
 app.get('/api/auth/me', async (req, res) => {
-    if (!supabase) return res.status(500).json({ error: 'Supabase no está configurado.' });
-    const authHeader = req.headers.authorization || '';
-    const token = authHeader.replace(/^Bearer\s+/i, '').trim();
-    if (!token) return res.status(401).json({ error: 'No autenticado' });
+    const user = await getAuthUser(req);
+    if (!user) return res.status(401).json({ error: 'Sesión inválida o expirada' });
+    res.json({ ok: true, user });
+});
+
+// ==================== API CONFIGURACIÓN EN LA NUBE (bot_configs) ====================
+app.get('/api/config', async (req, res) => {
+    const user = await getAuthUser(req);
+    if (!user) return res.status(401).json({ error: 'No autenticado' });
 
     try {
-        const { data, error } = await supabase.auth.getUser(token);
-        if (error || !data?.user) return res.status(401).json({ error: 'Sesión inválida o expirada' });
-        res.json({ ok: true, user: data.user });
+        const { data, error } = await supabase
+            .from('bot_configs')
+            .select('settings, overlay_config, global_volume, updated_at')
+            .eq('owner_id', user.id)
+            .maybeSingle();
+
+        if (error) return res.status(500).json({ error: error.message });
+
+        if (data?.overlay_config && data.overlay_config.items) {
+            overlayConfig = data.overlay_config;
+        }
+        if (data?.global_volume !== undefined && data.global_volume !== null) {
+            globalVolume = Number(data.global_volume);
+        }
+
+        res.json({
+            ok: true,
+            settings: data?.settings || {},
+            overlay_config: data?.overlay_config || overlayConfig,
+            global_volume: globalVolume
+        });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+app.post('/api/config', async (req, res) => {
+    const user = await getAuthUser(req);
+    if (!user) return res.status(401).json({ error: 'No autenticado' });
+
+    const { settings, overlay_config, global_volume } = req.body || {};
+    const payload = {
+        owner_id: user.id,
+        updated_at: new Date().toISOString()
+    };
+    if (settings !== undefined) payload.settings = settings;
+    if (overlay_config !== undefined) {
+        payload.overlay_config = overlay_config;
+        overlayConfig = overlay_config;
+        saveJSON(OVERLAY_DB, overlayConfig);
+        io.emit('overlayConfig', overlayConfig);
+    }
+    if (global_volume !== undefined) {
+        const v = Math.max(0, Math.min(2, Number(global_volume)));
+        payload.global_volume = v;
+        globalVolume = v;
+        io.emit('globalVolume', globalVolume);
+    }
+
+    try {
+        const { error } = await supabase
+            .from('bot_configs')
+            .upsert(payload, { onConflict: 'owner_id' });
+        if (error) return res.status(500).json({ error: error.message });
+        res.json({ ok: true, global_volume: globalVolume });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+app.post('/api/volume/global', async (req, res) => {
+    const user = await getAuthUser(req);
+    if (!user) return res.status(401).json({ error: 'No autenticado' });
+
+    const v = Math.max(0, Math.min(2, Number(req.body?.volume ?? 1)));
+    globalVolume = v;
+    io.emit('globalVolume', globalVolume);
+
+    try {
+        await supabase
+            .from('bot_configs')
+            .upsert({ owner_id: user.id, global_volume: v, updated_at: new Date().toISOString() }, { onConflict: 'owner_id' });
+    } catch (e) {}
+
+    res.json({ ok: true, global_volume: globalVolume });
+});
+
+// ==================== API SISTEMA DE ADMIN (bot_admins) ====================
+app.get('/api/admins', async (req, res) => {
+    const user = await getAuthUser(req);
+    if (!user) return res.status(401).json({ error: 'No autenticado' });
+
+    try {
+        const { data, error } = await supabase
+            .from('bot_admins')
+            .select('id, admin_email, admin_code, role, active, created_at')
+            .eq('owner_id', user.id)
+            .order('created_at', { ascending: false });
+
+        if (error) return res.status(500).json({ error: error.message });
+        res.json({ ok: true, admins: data || [] });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+app.post('/api/admins/code', async (req, res) => {
+    const user = await getAuthUser(req);
+    if (!user) return res.status(401).json({ error: 'No autenticado' });
+
+    const code = genAdminCode();
+    try {
+        const { data, error } = await supabase
+            .from('bot_admins')
+            .insert({ owner_id: user.id, admin_code: code, role: 'admin', active: true })
+            .select()
+            .single();
+        if (error) return res.status(500).json({ error: error.message });
+        res.json({ ok: true, admin: data, code });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+app.post('/api/admins/email', async (req, res) => {
+    const user = await getAuthUser(req);
+    if (!user) return res.status(401).json({ error: 'No autenticado' });
+
+    const email = (req.body?.email || '').trim().toLowerCase();
+    if (!email || !email.includes('@')) return res.status(400).json({ error: 'Correo inválido' });
+
+    try {
+        const { data, error } = await supabase
+            .from('bot_admins')
+            .insert({ owner_id: user.id, admin_email: email, role: 'admin', active: true })
+            .select()
+            .single();
+        if (error) return res.status(500).json({ error: error.message });
+        res.json({ ok: true, admin: data });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+app.delete('/api/admins/:id', async (req, res) => {
+    const user = await getAuthUser(req);
+    if (!user) return res.status(401).json({ error: 'No autenticado' });
+
+    try {
+        const { error } = await supabase
+            .from('bot_admins')
+            .delete()
+            .eq('id', req.params.id)
+            .eq('owner_id', user.id);
+        if (error) return res.status(500).json({ error: error.message });
+        res.json({ ok: true });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+app.post('/api/admins/redeem', async (req, res) => {
+    const user = await getAuthUser(req);
+    if (!user) return res.status(401).json({ error: 'No autenticado' });
+
+    const code = (req.body?.code || '').trim().toUpperCase();
+    if (!code) return res.status(400).json({ error: 'Ingresa un código válido' });
+
+    try {
+        const { data, error } = await supabase
+            .from('bot_admins')
+            .select('id, owner_id, role, active')
+            .eq('admin_code', code)
+            .eq('active', true)
+            .maybeSingle();
+
+        if (error) return res.status(500).json({ error: error.message });
+        if (!data) return res.status(404).json({ error: 'Código no válido o inactivo' });
+
+        res.json({ ok: true, role: 'admin', owner_id: data.owner_id });
     } catch (err) {
         res.status(500).json({ error: err.message });
     }
@@ -245,7 +436,7 @@ app.get('/overlay/todo', (req, res) => {
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<title>TokVoice Overlay</title>
+<title>Studio Live Voice Overlay</title>
 <script src="/socket.io/socket.io.js"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, sans-serif; }
@@ -269,6 +460,7 @@ app.get('/overlay/todo', (req, res) => {
   .row:last-child { border-bottom: none; }
   .row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .info-box { max-width: 380px; font-size: 15px; line-height: 1.45; white-space: pre-line; border-color: rgba(251, 191, 36, 0.55); }
+  .last-gift-box { min-width: 240px; border-color: rgba(244, 63, 94, 0.65); }
   .alert-box {
     min-width: 280px;
     max-width: 460px;
@@ -297,6 +489,10 @@ app.get('/overlay/todo', (req, res) => {
     <div id="donorsList"><div class="row"><span>Sin datos</span><b>-</b></div></div>
   </div>
   <div id="ov_info" class="item box info-box"></div>
+  <div id="ov_lastGift" class="item box last-gift-box">
+    <div class="title" style="color:#fb7185;">🎁 ÚLTIMO REGALO</div>
+    <div id="lastGiftTxt" style="font-size:14px;">Esperando regalo...</div>
+  </div>
   <div id="ov_alertas" class="item box alert-box" style="opacity:0; transition: opacity 0.25s;">
     <div id="alMain"></div>
     <div id="alSub" class="alert-sub"></div>
@@ -313,7 +509,7 @@ app.get('/overlay/todo', (req, res) => {
     document.documentElement.style.setProperty('--bg-op', op);
     document.getElementById('ov_info').textContent = cfg.infoText || '';
 
-    ['meta', 'taps', 'donors', 'info', 'alertas'].forEach(k => {
+    ['meta', 'taps', 'donors', 'info', 'alertas', 'lastGift'].forEach(k => {
       const it = cfg.items?.[k];
       const el = document.getElementById('ov_' + k);
       if (!it || !el) return;
@@ -373,10 +569,16 @@ app.get('/overlay/todo', (req, res) => {
     document.getElementById('metaFill').style.width = pct + '%';
     renderList('tapsList', d.topTappers);
     renderList('donorsList', d.topDonors);
+    if (d.lastGift) {
+      document.getElementById('lastGiftTxt').innerHTML = '<b>' + d.lastGift.usuario + '</b><br>' + d.lastGift.regalo;
+    }
   });
   socket.on('follow', d => showAlert('🔔 ¡Nuevo seguidor!', d.usuario));
   socket.on('share', d => showAlert('📲 ¡Gracias por compartir!', d.usuario));
-  socket.on('gift', d => showAlert('🎁 ' + d.usuario, 'Envió ' + d.regalo));
+  socket.on('gift', d => {
+    showAlert('🎁 ' + d.usuario, 'Envió ' + d.regalo);
+    document.getElementById('lastGiftTxt').innerHTML = '<b>' + d.usuario + '</b><br>' + d.regalo;
+  });
   socket.on('firstTap', d => showAlert('❤️ ¡Primeros Tap Taps!', 'Gracias, ' + d.usuario));
   socket.on('autoReply', d => showAlert('💬 ' + d.usuario, d.texto));
   socket.on('testAlert', () => showAlert('🔔 ¡Alerta de prueba!', 'Así se verá tu aviso en el Live'));
@@ -390,6 +592,7 @@ io.on('connection', (socket) => {
     emitStats();
     socket.emit('overlayConfig', overlayConfig);
     socket.emit('soundsUpdated', soundsConfig);
+    socket.emit('globalVolume', globalVolume);
 
     socket.on('saveOverlayConfig', (cfg) => {
         if (!cfg || !cfg.items) return;
@@ -398,13 +601,8 @@ io.on('connection', (socket) => {
         io.emit('overlayConfig', overlayConfig);
     });
 
-    socket.on('triggerTestAlert', () => {
-        io.emit('testAlert');
-    });
-
-    socket.on('triggerAutoReply', (payload) => {
-        io.emit('autoReply', payload);
-    });
+    socket.on('triggerTestAlert', () => io.emit('testAlert'));
+    socket.on('triggerAutoReply', (payload) => io.emit('autoReply', payload));
 
     socket.on('setGoal', (g) => {
         const val = parseInt(g, 10);
@@ -414,9 +612,7 @@ io.on('connection', (socket) => {
         }
     });
 
-    socket.on('resetStats', () => {
-        resetLiveCounters();
-    });
+    socket.on('resetStats', () => resetLiveCounters());
 
     socket.on('conectar', (username) => {
         const cleanUser = username.replace('@', '').trim();
@@ -474,6 +670,7 @@ io.on('connection', (socket) => {
             const coins = (data.diamondCount || 1) * (data.repeatCount || 1);
             totalCoins += coins;
             coinsByUser[usuario] = (coinsByUser[usuario] || 0) + coins;
+            lastGiftData = { usuario, regalo, coins };
             emitStats();
             io.emit('gift', { usuario, regalo, coins });
         });
@@ -482,5 +679,5 @@ io.on('connection', (socket) => {
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, '0.0.0.0', () => {
-    console.log(`✅ Servidor TokVoice listo en http://localhost:${PORT}`);
+    console.log(`✅ Servidor Studio Live Voice listo en http://localhost:${PORT}`);
 });
