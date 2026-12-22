@@ -651,27 +651,37 @@ io.on('connection', (socket) => {
             io.emit('share', { usuario });
         });
 
+// 1. Escuchar los eventos de like (para el Top de tappers y sumar rápido)
         connection.on('like', data => {
           const usuario = data.user?.nickname || data.user?.uniqueId || data.nickname || 'Usuario';
           const count = Number(data.likeCount) || 1;
           const realTotal = Number(data.totalLikeCount) || 0;
         
-          // Sincroniza siempre con el contador real total de TikTok
-          if (realTotal > 0) {
-            if (realTotal > totalLikes) {
-              totalLikes = realTotal;
-            }
+          // Si llega el total real, sincronizarlo inmediatamente
+          if (realTotal > totalLikes) {
+            totalLikes = realTotal;
           } else {
             totalLikes += count;
           }
         
-          // Acumula para el Top 3 de tappers
           likesByUser[usuario] = (likesByUser[usuario] || 0) + count;
           emitStats();
         
           if (!firstTappers.has(usuario)) {
             firstTappers.add(usuario);
             io.emit('firstTap', { usuario });
+          }
+        });
+        
+        // 2. Sincronización nativa con el contador global de TikTok (NUNCA SE QUEDA ATRÁS)
+        connection.on('roomUser', data => {
+          // TikTok envía aquí el total oficial de likes de la sala de forma periódica
+          if (data && data.totalLikes) {
+            const totalOficial = Number(data.totalLikes);
+            if (totalOficial > totalLikes) {
+              totalLikes = totalOficial;
+              emitStats();
+            }
           }
         });
 
