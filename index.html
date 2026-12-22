@@ -3,20 +3,24 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>TokVoice Bot</title>
+  <title>Studio Live Voice</title>
   <script src="/socket.io/socket.io.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, sans-serif; }
     body { background: #0f172a; color: #f8fafc; padding: 14px; min-height: 100vh; }
     .card { background: #1e293b; border-radius: 14px; padding: 14px; margin-bottom: 12px; }
     h1 { font-size: 20px; text-align: center; margin-bottom: 10px; color: #38bdf8; }
+    .header-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .header-bar h1 { margin: 0; text-align: left; }
+    .user-chip { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #cbd5e1; background: #1e293b; padding: 5px 10px; border-radius: 999px; border: 1px solid #334155; }
+    .btn-logout { background: #7f1d1d; color: #fecaca; border: none; border-radius: 8px; padding: 4px 8px; font-size: 11px; font-weight: bold; cursor: pointer; width: auto; }
     .tabs { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-bottom: 12px; }
     .tab-btn { padding: 10px 6px; border-radius: 10px; border: 1px solid #334155; background: #1e293b; color: #94a3b8; font-weight: bold; font-size: 13px; cursor: pointer; }
     .tab-btn.active { background: #38bdf8; color: #0f172a; border-color: #38bdf8; }
     .tab-panel { display: none; }
     .tab-panel.active { display: block; }
     label { display: block; margin-bottom: 4px; font-size: 12px; color: #94a3b8; }
-    input[type="text"], input[type="number"], select, textarea {
+    input[type="text"], input[type="number"], input[type="email"], input[type="password"], select, textarea {
       width: 100%; padding: 10px; border-radius: 10px; border: 1px solid #334155;
       background: #0f172a; color: #fff; font-size: 14px; margin-bottom: 8px;
     }
@@ -61,6 +65,22 @@
     .sound-item { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
     .sound-item input { margin: 0; padding: 6px 8px; font-size: 13px; }
     .rule-item { background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 10px; margin-bottom: 8px; }
+    /* Pantalla de Login */
+    #authScreen {
+      max-width: 400px;
+      margin: 40px auto;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 16px;
+      padding: 24px 20px;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.45);
+    }
+    #authScreen h2 { text-align: center; color: #38bdf8; margin-bottom: 6px; font-size: 22px; }
+    .auth-sub { text-align: center; font-size: 13px; color: #94a3b8; margin-bottom: 18px; }
+    .auth-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 14px; }
+    .auth-msg { font-size: 13px; text-align: center; margin-top: 10px; min-height: 18px; }
+    .auth-msg.err { color: #f87171; }
+    .auth-msg.ok { color: #4ade80; }
     /* Editor de Overlays */
     .canvas-wrap { display: flex; justify-content: center; margin: 12px 0; }
     #editorCanvas {
@@ -98,238 +118,360 @@
   </style>
 </head>
 <body>
-  <h1>TokVoice Bot</h1>
 
-  <div class="tabs">
-    <button class="tab-btn active" id="tabLiveBtn" onclick="cambiarTab('live')">🔴 En Vivo</button>
-    <button class="tab-btn" id="tabSettingsBtn" onclick="cambiarTab('settings')">⚙️ Ajustes</button>
-    <button class="tab-btn" id="tabOverlaysBtn" onclick="cambiarTab('overlays')">📺 Overlays</button>
+  <!-- PANTALLA DE INICIO DE SESIÓN -->
+  <div id="authScreen">
+    <h2>Studio Live Voice</h2>
+    <div class="auth-sub">Inicia sesión para controlar tu bot</div>
+    <div class="auth-tabs">
+      <button class="tab-btn active" id="btnTabLogin" onclick="cambiarAuthModo('login')">Iniciar sesión</button>
+      <button class="tab-btn" id="btnTabRegister" onclick="cambiarAuthModo('register')">Crear cuenta</button>
+    </div>
+
+    <div id="authNameWrap" style="display:none;">
+      <label>Nombre (opcional):</label>
+      <input type="text" id="authName" placeholder="Tu nombre">
+    </div>
+
+    <label>Correo electrónico:</label>
+    <input type="email" id="authEmail" placeholder="tu@correo.com">
+
+    <label>Contraseña:</label>
+    <input type="password" id="authPassword" placeholder="Mínimo 6 caracteres">
+
+    <button class="btn-connect" id="btnAuthSubmit" onclick="enviarAuth()">Entrar</button>
+    <div class="auth-msg" id="authMsg"></div>
   </div>
 
-  <!-- PESTAÑA 1: EN VIVO -->
-  <div class="tab-panel active" id="panelLive">
-    <div class="card">
-      <button class="btn-connect" onclick="conectar()">Conectar al Live</button>
-      <div class="status" id="estado">Desconectado · Usuario: -</div>
-    </div>
-
-    <div class="card" style="padding:12px 14px;">
-      <div class="goal-top">
-        <span>❤️ Progreso Tap Taps</span>
-        <span id="goalText">0 / 1,000</span>
-      </div>
-      <div class="bar-bg"><div class="bar-fill" id="goalFill"></div></div>
-    </div>
-
-    <div class="stats">
-      <div class="stat-box">
-        <div class="stat-title">❤️ TOP 3 TAP TAPS</div>
-        <div class="stat-val" id="totalLikes">0</div>
-        <div class="top-list" id="topTappersList">
-          <div class="top-row"><span>Sin datos</span><b>-</b></div>
-        </div>
-      </div>
-      <div class="stat-box">
-        <div class="stat-title">🪙 TOP 3 DONADORES</div>
-        <div class="stat-val" id="totalCoins">0</div>
-        <div class="top-list" id="topDonorsList">
-          <div class="top-row"><span>Sin datos</span><b>-</b></div>
-        </div>
+  <!-- PANEL PRINCIPAL (se muestra al iniciar sesión) -->
+  <div id="appContainer" style="display:none;">
+    <div class="header-bar">
+      <h1>Studio Live Voice</h1>
+      <div class="user-chip">
+        <span id="userEmailLabel">-</span>
+        <button class="btn-logout" onclick="cerrarSesion()">Salir</button>
       </div>
     </div>
 
-    <div class="btn-row">
-      <button class="btn-pause" id="btnPausa" onclick="togglePausa()">⏸ PAUSAR VOZ</button>
-      <button class="btn-skip" onclick="saltarMensaje()">⏭ SALTAR (<span id="colaCount">0</span>)</button>
+    <div class="tabs">
+      <button class="tab-btn active" id="tabLiveBtn" onclick="cambiarTab('live')">🔴 En Vivo</button>
+      <button class="tab-btn" id="tabSettingsBtn" onclick="cambiarTab('settings')">⚙️ Ajustes</button>
+      <button class="tab-btn" id="tabOverlaysBtn" onclick="cambiarTab('overlays')">📺 Overlays</button>
     </div>
 
-    <div class="card">
-      <div class="feed-header">
-        <div class="section-title" style="margin:0;">Últimos eventos</div>
-        <button class="btn-clear" onclick="limpiarPantalla()">Limpiar</button>
+    <!-- PESTAÑA 1: EN VIVO -->
+    <div class="tab-panel active" id="panelLive">
+      <div class="card">
+        <button class="btn-connect" onclick="conectar()">Conectar al Live</button>
+        <div class="status" id="estado">Desconectado · Usuario: -</div>
       </div>
-      <div id="feed"></div>
-    </div>
 
-    <button class="btn-dark" onclick="modoAhorro()">🌙 Modo Ahorro (Pantalla Negra)</button>
-  </div>
-
-  <!-- PESTAÑA 2: AJUSTES -->
-  <div class="tab-panel" id="panelSettings">
-    <div class="card">
-      <div class="section-title">Cuenta y Barrita</div>
-      <div class="grid-2">
-        <div>
-          <label>Usuario (sin @):</label>
-          <input type="text" id="username" placeholder="ej. malexarojas" onchange="guardarAjustes()">
+      <div class="card" style="padding:12px 14px;">
+        <div class="goal-top">
+          <span>❤️ Progreso Tap Taps</span>
+          <span id="goalText">0 / 1,000</span>
         </div>
-        <div>
-          <label>Meta barrita Tap Taps:</label>
-          <input type="number" id="likeGoal" value="1000" min="10" max="1000000" onchange="guardarMeta()">
-        </div>
+        <div class="bar-bg"><div class="bar-fill" id="goalFill"></div></div>
       </div>
-    </div>
 
-    <div class="card">
-      <div class="section-title">Voz IA (Servidor Gratis)</div>
-      <select id="selectVoz" onchange="guardarAjustes()">
-        <option value="es-AR-ElenaNeural">🇦🇷 Elena - Argentina (Mujer)</option>
-        <option value="es-AR-TomasNeural">🇦🇷 Tomás - Argentina (Hombre)</option>
-        <option value="es-CO-SalomeNeural">🇨🇴 Salomé - Colombia (Mujer)</option>
-        <option value="es-CO-GonzaloNeural">🇨🇴 Gonzalo - Colombia (Hombre)</option>
-        <option value="es-MX-DaliaNeural">🇲🇽 Dalia - México (Mujer)</option>
-        <option value="es-MX-JorgeNeural">🇲🇽 Jorge - México (Hombre)</option>
-        <option value="es-ES-ElviraNeural">🇪🇸 Elvira - España (Mujer)</option>
-        <option value="es-ES-AlvaroNeural">🇪🇸 Álvaro - España (Hombre)</option>
-        <option value="es-PE-CamilaNeural">🇵🇪 Camila - Perú (Mujer)</option>
-        <option value="es-PE-AlexNeural">🇵🇪 Alex - Perú (Hombre)</option>
-        <option value="es-VE-PaolaNeural">🇻🇪 Paola - Venezuela (Mujer)</option>
-        <option value="es-VE-SebastianNeural">🇻🇪 Sebastián - Venezuela (Hombre)</option>
-        <option value="es-CL-CatalinaNeural">🇨🇱 Catalina - Chile (Mujer)</option>
-        <option value="es-CL-LorenzoNeural">🇨🇱 Lorenzo - Chile (Hombre)</option>
-      </select>
-
-      <label>Volumen voz: <span id="lblVol">100%</span></label>
-      <input type="range" id="rngVol" min="0" max="2" step="0.05" value="1" oninput="actualizarAudio()">
-
-      <label>Velocidad: <span id="lblVel">1.00x</span></label>
-      <input type="range" id="rngVel" min="0.7" max="1.8" step="0.05" value="1" oninput="actualizarAudio()">
-
-      <button class="btn-test" onclick="probarVoz()">🔊 Probar voz seleccionada</button>
-    </div>
-
-    <div class="card">
-      <div class="section-title">🔔 Alertas de Sonido (Al azar)</div>
-      <label>Volumen de alertas (máx. 100%): <span id="lblAlertVol">80%</span></label>
-      <input type="range" id="rngAlertVol" min="0" max="1" step="0.05" value="0.8" oninput="guardarAlertVol()">
-      <div id="soundsManager"></div>
-    </div>
-
-    <div class="card">
-      <div class="section-title">🤖 Respuestas Automáticas (Editables cada día)</div>
-      <div class="grid-2">
-        <div>
-          <label>🎮 Juego actual (<code>{juego}</code>):</label>
-          <input type="text" id="curGame" placeholder="ej. Arena Breakout" onchange="guardarAutoReplies()">
+      <div class="stats">
+        <div class="stat-box">
+          <div class="stat-title">❤️ TOP 3 TAP TAPS</div>
+          <div class="stat-val" id="totalLikes">0</div>
+          <div class="top-list" id="topTappersList">
+            <div class="top-row"><span>Sin datos</span><b>-</b></div>
+          </div>
         </div>
-        <div>
-          <label>🔑 Sala / Clave (<code>{sala}</code>):</label>
-          <input type="text" id="curRoom" placeholder="ej. 1234 | Clave: 56" onchange="guardarAutoReplies()">
+        <div class="stat-box">
+          <div class="stat-title">🪙 TOP 3 DONADORES</div>
+          <div class="stat-val" id="totalCoins">0</div>
+          <div class="top-list" id="topDonorsList">
+            <div class="top-row"><span>Sin datos</span><b>-</b></div>
+          </div>
         </div>
       </div>
-      <p style="font-size:12px;color:#94a3b8;margin-bottom:8px;">
-        Usa <b>{user}</b> para nombrar a quien pregunta, <b>{juego}</b> o <b>{sala}</b>.
-      </p>
-      <div id="rulesList"></div>
-      <button class="btn-dark" onclick="agregarRegla()">+ Agregar palabra clave</button>
+
+      <div class="btn-row">
+        <button class="btn-pause" id="btnPausa" onclick="togglePausa()">⏸ PAUSAR VOZ</button>
+        <button class="btn-skip" onclick="saltarMensaje()">⏭ SALTAR (<span id="colaCount">0</span>)</button>
+      </div>
+
+      <div class="card">
+        <div class="feed-header">
+          <div class="section-title" style="margin:0;">Últimos eventos</div>
+          <button class="btn-clear" onclick="limpiarPantalla()">Limpiar</button>
+        </div>
+        <div id="feed"></div>
+      </div>
+
+      <button class="btn-dark" onclick="modoAhorro()">🌙 Modo Ahorro (Pantalla Negra)</button>
     </div>
 
-    <div class="card">
-      <div class="section-title">Opciones de lectura</div>
-      <div class="row"><span>Leer comentarios</span><input type="checkbox" id="chkChat" checked onchange="guardarAjustes()"></div>
-      <div class="row"><span>Alerta nuevo seguidor</span><input type="checkbox" id="chkFollow" checked onchange="guardarAjustes()"></div>
-      <div class="row"><span>Alerta compartir (share)</span><input type="checkbox" id="chkShare" checked onchange="guardarAjustes()"></div>
-      <div class="row"><span>Alerta regalos</span><input type="checkbox" id="chkGift" checked onchange="guardarAjustes()"></div>
-      <div class="row"><span>Anti-spam (repeticiones)</span><input type="checkbox" id="chkSpam" checked onchange="guardarAjustes()"></div>
-      <div class="row"><span>Bloquear enlaces (http / www)</span><input type="checkbox" id="chkLinks" checked onchange="guardarAjustes()"></div>
+    <!-- PESTAÑA 2: AJUSTES -->
+    <div class="tab-panel" id="panelSettings">
+      <div class="card">
+        <div class="section-title">Cuenta y Barrita</div>
+        <div class="grid-2">
+          <div>
+            <label>Usuario (sin @):</label>
+            <input type="text" id="username" placeholder="ej. malexarojas" onchange="guardarAjustes()">
+          </div>
+          <div>
+            <label>Meta barrita Tap Taps:</label>
+            <input type="number" id="likeGoal" value="1000" min="10" max="1000000" onchange="guardarMeta()">
+          </div>
+        </div>
+      </div>
 
-      <div style="margin-top:10px;">
-        <label>Formato al leer comentarios:</label>
-        <select id="readMode" onchange="guardarAjustes()">
-          <option value="withName">Con nombre (ej. "Juan dice hola")</option>
-          <option value="onlyComment">Solo comentario (ej. "hola")</option>
+      <div class="card">
+        <div class="section-title">Voz IA (Servidor Gratis)</div>
+        <select id="selectVoz" onchange="guardarAjustes()">
+          <option value="es-AR-ElenaNeural">🇦🇷 Elena - Argentina (Mujer)</option>
+          <option value="es-AR-TomasNeural">🇦🇷 Tomás - Argentina (Hombre)</option>
+          <option value="es-CO-SalomeNeural">🇨🇴 Salomé - Colombia (Mujer)</option>
+          <option value="es-CO-GonzaloNeural">🇨🇴 Gonzalo - Colombia (Hombre)</option>
+          <option value="es-MX-DaliaNeural">🇲🇽 Dalia - México (Mujer)</option>
+          <option value="es-MX-JorgeNeural">🇲🇽 Jorge - México (Hombre)</option>
+          <option value="es-ES-ElviraNeural">🇪🇸 Elvira - España (Mujer)</option>
+          <option value="es-ES-AlvaroNeural">🇪🇸 Álvaro - España (Hombre)</option>
+          <option value="es-PE-CamilaNeural">🇵🇪 Camila - Perú (Mujer)</option>
+          <option value="es-PE-AlexNeural">🇵🇪 Alex - Perú (Hombre)</option>
+          <option value="es-VE-PaolaNeural">🇻🇪 Paola - Venezuela (Mujer)</option>
+          <option value="es-VE-SebastianNeural">🇻🇪 Sebastián - Venezuela (Hombre)</option>
+          <option value="es-CL-CatalinaNeural">🇨🇱 Catalina - Chile (Mujer)</option>
+          <option value="es-CL-LorenzoNeural">🇨🇱 Lorenzo - Chile (Hombre)</option>
         </select>
 
-        <label>¿A quién leer?</label>
-        <select id="whoFilter" onchange="guardarAjustes()">
-          <option value="all">Todos los usuarios</option>
-          <option value="followers">Solo seguidores</option>
-          <option value="vip">Solo moderadores y suscriptores</option>
-        </select>
-      </div>
-    </div>
+        <label>Volumen voz: <span id="lblVol">100%</span></label>
+        <input type="range" id="rngVol" min="0" max="2" step="0.05" value="1" oninput="actualizarAudio()">
 
-    <div class="card">
-      <div class="section-title">🛡️ Escudo Anti-Spam y Lista Negra</div>
-      <div class="grid-2">
-        <div>
-          <label>Máx. caracteres:</label>
-          <input type="number" id="maxChars" value="120" min="15" max="400" onchange="guardarAjustes()">
+        <label>Velocidad: <span id="lblVel">1.00x</span></label>
+        <input type="range" id="rngVel" min="0.7" max="1.8" step="0.05" value="1" oninput="actualizarAudio()">
+
+        <button class="btn-test" onclick="probarVoz()">🔊 Probar voz seleccionada</button>
+      </div>
+
+      <div class="card">
+        <div class="section-title">🔔 Alertas de Sonido (Al azar)</div>
+        <label>Volumen de alertas (máx. 100%): <span id="lblAlertVol">80%</span></label>
+        <input type="range" id="rngAlertVol" min="0" max="1" step="0.05" value="0.8" oninput="guardarAlertVol()">
+        <div id="soundsManager"></div>
+      </div>
+
+      <div class="card">
+        <div class="section-title">🤖 Respuestas Automáticas (Editables cada día)</div>
+        <div class="grid-2">
+          <div>
+            <label>🎮 Juego actual (<code>{juego}</code>):</label>
+            <input type="text" id="curGame" placeholder="ej. Arena Breakout" onchange="guardarAutoReplies()">
+          </div>
+          <div>
+            <label>🔑 Sala / Clave (<code>{sala}</code>):</label>
+            <input type="text" id="curRoom" placeholder="ej. 1234 | Clave: 56" onchange="guardarAutoReplies()">
+          </div>
         </div>
-        <div>
-          <label>Espera / usuario (seg):</label>
-          <input type="number" id="cooldownSec" value="0" min="0" max="60" onchange="guardarAjustes()">
-        </div>
+        <p style="font-size:12px;color:#94a3b8;margin-bottom:8px;">
+          Usa <b>{user}</b> para nombrar a quien pregunta, <b>{juego}</b> o <b>{sala}</b>.
+        </p>
+        <div id="rulesList"></div>
+        <button class="btn-dark" onclick="agregarRegla()">+ Agregar palabra clave</button>
       </div>
 
-      <label>Palabras prohibidas (separadas por coma):</label>
-      <input type="text" id="badWords" placeholder="ej. spam, grosería, link" onchange="guardarAjustes()">
+      <div class="card">
+        <div class="section-title">Opciones de lectura</div>
+        <div class="row"><span>Leer comentarios</span><input type="checkbox" id="chkChat" checked onchange="guardarAjustes()"></div>
+        <div class="row"><span>Alerta nuevo seguidor</span><input type="checkbox" id="chkFollow" checked onchange="guardarAjustes()"></div>
+        <div class="row"><span>Alerta compartir (share)</span><input type="checkbox" id="chkShare" checked onchange="guardarAjustes()"></div>
+        <div class="row"><span>Alerta regalos</span><input type="checkbox" id="chkGift" checked onchange="guardarAjustes()"></div>
+        <div class="row"><span>Anti-spam (repeticiones)</span><input type="checkbox" id="chkSpam" checked onchange="guardarAjustes()"></div>
+        <div class="row"><span>Bloquear enlaces (http / www)</span><input type="checkbox" id="chkLinks" checked onchange="guardarAjustes()"></div>
 
-      <label>Usuarios bloqueados (separados por coma):</label>
-      <input type="text" id="blockedUsers" placeholder="ej. usuario1, bot_molesto" onchange="guardarAjustes()">
-    </div>
+        <div style="margin-top:10px;">
+          <label>Formato al leer comentarios:</label>
+          <select id="readMode" onchange="guardarAjustes()">
+            <option value="withName">Con nombre (ej. "Juan dice hola")</option>
+            <option value="onlyComment">Solo comentario (ej. "hola")</option>
+          </select>
 
-    <div class="card">
-      <div class="section-title">💾 Respaldo de Configuración</div>
-      <div class="btn-row" style="margin:0;">
-        <button class="btn-dark" style="margin:0;" onclick="exportarBackup()">⬇️ Exportar JSON</button>
-        <label class="btn-copy" style="text-align:center;display:flex;align-items:center;justify-content:center;cursor:pointer;margin:0;">
-          ⬆️ Importar JSON
-          <input type="file" accept=".json" style="display:none;" onchange="importarBackup(this)">
-        </label>
-      </div>
-    </div>
-  </div>
-
-  <!-- PESTAÑA 3: EDITOR DE OVERLAYS -->
-  <div class="tab-panel" id="panelOverlays">
-    <div class="card">
-      <div class="section-title">📺 URL Única para OBS / Live Studio</div>
-      <div class="url-row">
-        <input type="text" id="urlTodo" readonly>
-        <button class="btn-copy" onclick="copiarUrl('urlTodo', this)">Copiar</button>
-      </div>
-      <p style="font-size:12px;color:#94a3b8;margin-top:6px;">
-        Recuerda poner el mismo <b>Ancho × Alto</b> en las propiedades de la fuente Navegador de OBS o TikTok Live Studio.
-      </p>
-      <button class="btn-test" style="margin-top:8px;" onclick="probarAlertaOverlay()">🔔 Probar alerta en pantalla</button>
-    </div>
-
-    <div class="card">
-      <div class="section-title">🎨 Editor Visual (Tipo TControl)</div>
-      <div class="btn-row" style="margin-bottom:8px;">
-        <button class="btn-dark" style="margin:0;padding:8px;" onclick="setPreset(1080,1920)">📱 Vertical (1080×1920)</button>
-        <button class="btn-dark" style="margin:0;padding:8px;" onclick="setPreset(1920,1080)">🖥️ Horizontal (1920×1080)</button>
-      </div>
-      <div class="grid-2">
-        <div><label>Ancho (px):</label><input type="number" id="ovW" value="1080" onchange="cambiarDims()"></div>
-        <div><label>Alto (px):</label><input type="number" id="ovH" value="1920" onchange="cambiarDims()"></div>
-      </div>
-
-      <label>Opacidad del fondo de cajitas: <span id="lblBgOp">85%</span></label>
-      <input type="range" id="rngBgOp" min="0" max="1" step="0.05" value="0.85" oninput="cambiarOpacidad(this.value)">
-
-      <label>📝 Texto fijo en cajita de Info (Juego / Sala):</label>
-      <textarea id="ovInfoText" oninput="actualizarInfoOverlay()"></textarea>
-
-      <div class="canvas-wrap">
-        <div id="editorCanvas">
-          <div class="drag-box" id="drag_meta" data-key="meta">❤️ Tap Taps [████░]</div>
-          <div class="drag-box" id="drag_taps" data-key="taps">❤️ Top 3 Tap Taps</div>
-          <div class="drag-box" id="drag_donors" data-key="donors">🪙 Top 3 Donadores</div>
-          <div class="drag-box" id="drag_info" data-key="info">🎮 Info Juego/Sala</div>
-          <div class="drag-box" id="drag_alertas" data-key="alertas">🔔 Alerta / Respuesta</div>
+          <label>¿A quién leer?</label>
+          <select id="whoFilter" onchange="guardarAjustes()">
+            <option value="all">Todos los usuarios</option>
+            <option value="followers">Solo seguidores</option>
+            <option value="vip">Solo moderadores y suscriptores</option>
+          </select>
         </div>
       </div>
 
-      <div id="ovControls"></div>
-      <button class="btn-connect" style="margin-top:8px;" onclick="guardarOverlay(true)">💾 Guardar cambios en vivo</button>
+      <div class="card">
+        <div class="section-title">🛡️ Escudo Anti-Spam y Lista Negra</div>
+        <div class="grid-2">
+          <div>
+            <label>Máx. caracteres:</label>
+            <input type="number" id="maxChars" value="120" min="15" max="400" onchange="guardarAjustes()">
+          </div>
+          <div>
+            <label>Espera / usuario (seg):</label>
+            <input type="number" id="cooldownSec" value="0" min="0" max="60" onchange="guardarAjustes()">
+          </div>
+        </div>
+
+        <label>Palabras prohibidas (separadas por coma):</label>
+        <input type="text" id="badWords" placeholder="ej. spam, grosería, link" onchange="guardarAjustes()">
+
+        <label>Usuarios bloqueados (separados por coma):</label>
+        <input type="text" id="blockedUsers" placeholder="ej. usuario1, bot_molesto" onchange="guardarAjustes()">
+      </div>
+
+      <div class="card">
+        <div class="section-title">💾 Respaldo de Configuración</div>
+        <div class="btn-row" style="margin:0;">
+          <button class="btn-dark" style="margin:0;" onclick="exportarBackup()">⬇️ Exportar JSON</button>
+          <label class="btn-copy" style="text-align:center;display:flex;align-items:center;justify-content:center;cursor:pointer;margin:0;">
+            ⬆️ Importar JSON
+            <input type="file" accept=".json" style="display:none;" onchange="importarBackup(this)">
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <!-- PESTAÑA 3: EDITOR DE OVERLAYS -->
+    <div class="tab-panel" id="panelOverlays">
+      <div class="card">
+        <div class="section-title">📺 URL Única para OBS / Live Studio</div>
+        <div class="url-row">
+          <input type="text" id="urlTodo" readonly>
+          <button class="btn-copy" onclick="copiarUrl('urlTodo', this)">Copiar</button>
+        </div>
+        <p style="font-size:12px;color:#94a3b8;margin-top:6px;">
+          Recuerda poner el mismo <b>Ancho × Alto</b> en las propiedades de la fuente Navegador de OBS o TikTok Live Studio.
+        </p>
+        <button class="btn-test" style="margin-top:8px;" onclick="probarAlertaOverlay()">🔔 Probar alerta en pantalla</button>
+      </div>
+
+      <div class="card">
+        <div class="section-title">🎨 Editor Visual (Tipo TControl)</div>
+        <div class="btn-row" style="margin-bottom:8px;">
+          <button class="btn-dark" style="margin:0;padding:8px;" onclick="setPreset(1080,1920)">📱 Vertical (1080×1920)</button>
+          <button class="btn-dark" style="margin:0;padding:8px;" onclick="setPreset(1920,1080)">🖥️ Horizontal (1920×1080)</button>
+        </div>
+        <div class="grid-2">
+          <div><label>Ancho (px):</label><input type="number" id="ovW" value="1080" onchange="cambiarDims()"></div>
+          <div><label>Alto (px):</label><input type="number" id="ovH" value="1920" onchange="cambiarDims()"></div>
+        </div>
+
+        <label>Opacidad del fondo de cajitas: <span id="lblBgOp">85%</span></label>
+        <input type="range" id="rngBgOp" min="0" max="1" step="0.05" value="0.85" oninput="cambiarOpacidad(this.value)">
+
+        <label>📝 Texto fijo en cajita de Info (Juego / Sala):</label>
+        <textarea id="ovInfoText" oninput="actualizarInfoOverlay()"></textarea>
+
+        <div class="canvas-wrap">
+          <div id="editorCanvas">
+            <div class="drag-box" id="drag_meta" data-key="meta">❤️ Tap Taps [████░]</div>
+            <div class="drag-box" id="drag_taps" data-key="taps">❤️ Top 3 Tap Taps</div>
+            <div class="drag-box" id="drag_donors" data-key="donors">🪙 Top 3 Donadores</div>
+            <div class="drag-box" id="drag_info" data-key="info">🎮 Info Juego/Sala</div>
+            <div class="drag-box" id="drag_alertas" data-key="alertas">🔔 Alerta / Respuesta</div>
+          </div>
+        </div>
+
+        <div id="ovControls"></div>
+        <button class="btn-connect" style="margin-top:8px;" onclick="guardarOverlay(true)">💾 Guardar cambios en vivo</button>
+      </div>
     </div>
   </div>
 
   <div id="blackout" onclick="salirAhorro()">Toca para volver al panel</div>
 
   <script>
+    /* ---------- AUTENTICACIÓN (SUPABASE VÍA SERVIDOR) ---------- */
+    let authMode = 'login';
+
+    function cambiarAuthModo(mode) {
+      authMode = mode;
+      document.getElementById('btnTabLogin').classList.toggle('active', mode === 'login');
+      document.getElementById('btnTabRegister').classList.toggle('active', mode === 'register');
+      document.getElementById('authNameWrap').style.display = mode === 'register' ? 'block' : 'none';
+      document.getElementById('btnAuthSubmit').textContent = mode === 'register' ? 'Crear cuenta' : 'Entrar';
+      setAuthMsg('', '');
+    }
+
+    function setAuthMsg(text, cls) {
+      const el = document.getElementById('authMsg');
+      el.textContent = text;
+      el.className = 'auth-msg ' + (cls || '');
+    }
+
+    function mostrarApp(user) {
+      document.getElementById('authScreen').style.display = 'none';
+      document.getElementById('appContainer').style.display = 'block';
+      document.getElementById('userEmailLabel').textContent = user?.email || 'Usuario';
+    }
+
+    function mostrarLogin() {
+      document.getElementById('appContainer').style.display = 'none';
+      document.getElementById('authScreen').style.display = 'block';
+    }
+
+    async function enviarAuth() {
+      const email = document.getElementById('authEmail').value.trim();
+      const password = document.getElementById('authPassword').value;
+      const full_name = document.getElementById('authName').value.trim();
+      if (!email || !password) return setAuthMsg('Escribe tu correo y contraseña.', 'err');
+
+      setAuthMsg('Procesando...', '');
+      const endpoint = authMode === 'register' ? '/api/auth/register' : '/api/auth/login';
+
+      try {
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password, full_name })
+        });
+        const data = await res.json();
+        if (!res.ok) return setAuthMsg(data.error || 'Error de autenticación.', 'err');
+
+        if (authMode === 'register' && data.needsEmailConfirmation) {
+          return setAuthMsg('¡Cuenta creada! Revisa tu correo para confirmarla y luego inicia sesión.', 'ok');
+        }
+
+        if (data.session?.access_token) {
+          localStorage.setItem('slv_token', data.session.access_token);
+          mostrarApp(data.user);
+        } else {
+          setAuthMsg('No se recibió sesión. Intenta iniciar sesión.', 'err');
+        }
+      } catch (e) {
+        setAuthMsg('Error de conexión con el servidor.', 'err');
+      }
+    }
+
+    function cerrarSesion() {
+      localStorage.removeItem('slv_token');
+      mostrarLogin();
+      setAuthMsg('Sesión cerrada.', 'ok');
+    }
+
+    async function verificarSesionInicial() {
+      const token = localStorage.getItem('slv_token');
+      if (!token) return mostrarLogin();
+      try {
+        const res = await fetch('/api/auth/me', {
+          headers: { Authorization: 'Bearer ' + token }
+        });
+        const data = await res.json();
+        if (res.ok && data.user) {
+          mostrarApp(data.user);
+        } else {
+          localStorage.removeItem('slv_token');
+          mostrarLogin();
+        }
+      } catch (e) {
+        mostrarLogin();
+      }
+    }
+
+    /* ---------- RESTO DE TU BOT ---------- */
     const socket = io();
     let pausado = false;
     let cola = [];
@@ -478,7 +620,7 @@
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = 'tokvoice-respaldo.json';
+      a.download = 'studio-live-voice-respaldo.json';
       a.click();
     }
 
@@ -766,7 +908,6 @@
       if (avisar) sonarBase(780, 0.15);
     }
 
-    // Arrastrar cajitas con mouse o touch
     document.querySelectorAll('.drag-box').forEach(box => {
       let dragging = false, startX = 0, startY = 0, origX = 0, origY = 0;
       const key = box.dataset.key;
@@ -831,7 +972,7 @@
 
     function probarVoz() {
       if (pausado) togglePausa();
-      hablar('Hola, así suena la voz de inteligencia artificial en TokVoice.');
+      hablar('Hola, así suena la voz de inteligencia artificial en Studio Live Voice.');
     }
 
     function hablar(texto) {
@@ -998,6 +1139,7 @@
     });
 
     cargarAjustes();
+    verificarSesionInicial();
   </script>
 </body>
 </html>
