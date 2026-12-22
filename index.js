@@ -5,12 +5,26 @@ const path = require('path');
 const { Server } = require('socket.io');
 const { TikTokLiveConnection } = require('tiktok-live-connector');
 const { MsEdgeTTS, OUTPUT_FORMAT } = require('msedge-tts');
+const { createClient } = require('@supabase/supabase-js');
 
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
 
 app.use(express.json({ limit: '15mb' }));
+
+// Conexión a Supabase usando las variables de entorno en Render
+const SUPABASE_URL = process.env.SUPABASE_URL;
+const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY;
+const supabase = (SUPABASE_URL && SUPABASE_ANON_KEY)
+    ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+    : null;
+
+if (supabase) {
+    console.log('✅ Supabase conectado correctamente');
+} else {
+    console.warn('⚠️ Faltan SUPABASE_URL o SUPABASE_ANON_KEY en las variables de entorno');
+}
 
 const SOUNDS_DIR = path.join(__dirname, 'sonidos');
 const SOUNDS_DB = path.join(SOUNDS_DIR, 'config.json');
@@ -87,7 +101,71 @@ app.get('/', (req, res) => {
     res.sendFile(path.join(__dirname, 'index.html'));
 });
 
-// API Sonidos personalizados
+// ==================== API AUTENTICACIÓN (SUPABASE) ====================
+app.post('/api/auth/register', async (req, res) => {
+    if (!supabase) return res.status(500).json({ error: 'Supabase no está configurado en el servidor.' });
+    const { email, password, full_name } = req.body || {};
+    if (!email || !password) return res.status(400).json({ error: 'Correo y contraseña requeridos.' });
+
+    try {
+        const { data, error } = await supabase.auth.signUp({
+            email: email.trim(),
+            password,
+            options: {
+                data: { full_name: (full_name || '').trim() }
+            }
+        });
+        if (error) return res.status(400).json({ error: error.message });
+
+        res.json({
+            ok: true,
+            user: data.user,
+            session: data.session,
+            needsEmailConfirmation: !data.session
+        });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+app.post('/api/auth/login', async (req, res) => {
+    if (!supabase) return res.status(500).json({ error: 'Supabase no está configurado en el servidor.' });
+    const { email, password } = req.body || {};
+    if (!email || !password) return res.status(400).json({ error: 'Correo y contraseña requeridos.' });
+
+    try {
+        const { data, error } = await supabase.auth.signInWithPassword({
+            email: email.trim(),
+            password
+        });
+        if (error) return res.status(401).json({ error: error.message });
+
+        res.json({
+            ok: true,
+            user: data.user,
+            session: data.session
+        });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+app.get('/api/auth/me', async (req, res) => {
+    if (!supabase) return res.status(500).json({ error: 'Supabase no está configurado.' });
+    const authHeader = req.headers.authorization || '';
+    const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+    if (!token) return res.status(401).json({ error: 'No autenticado' });
+
+    try {
+        const { data, error } = await supabase.auth.getUser(token);
+        if (error || !data?.user) return res.status(401).json({ error: 'Sesión inválida o expirada' });
+        res.json({ ok: true, user: data.user });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// ==================== API SONIDOS PERSONALIZADOS ====================
 app.get('/api/sounds', (req, res) => res.json(soundsConfig));
 
 app.post('/api/sounds/upload', (req, res) => {
