@@ -10,10 +10,11 @@
     body { background: #0f172a; color: #f8fafc; padding: 14px; min-height: 100vh; }
     .card { background: #1e293b; border-radius: 14px; padding: 14px; margin-bottom: 12px; }
     h1 { font-size: 20px; text-align: center; margin-bottom: 10px; color: #38bdf8; }
-    .header-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-    .header-bar h1 { margin: 0; text-align: left; }
-    .user-chip { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #cbd5e1; background: #1e293b; padding: 5px 10px; border-radius: 999px; border: 1px solid #334155; }
-    .btn-logout { background: #7f1d1d; color: #fecaca; border: none; border-radius: 8px; padding: 4px 8px; font-size: 11px; font-weight: bold; cursor: pointer; width: auto; }
+    .header-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px; }
+    .header-bar h1 { margin: 0; text-align: left; font-size: 18px; white-space: nowrap; }
+    .user-chip { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #cbd5e1; background: #1e293b; padding: 5px 10px; border-radius: 999px; border: 1px solid #334155; max-width: 62%; }
+    .user-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .btn-logout { background: #7f1d1d; color: #fecaca; border: none; border-radius: 8px; padding: 4px 8px; font-size: 11px; font-weight: bold; cursor: pointer; width: auto; flex-shrink: 0; }
     .tabs { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-bottom: 12px; }
     .tab-btn { padding: 10px 6px; border-radius: 10px; border: 1px solid #334155; background: #1e293b; color: #94a3b8; font-weight: bold; font-size: 13px; cursor: pointer; }
     .tab-btn.active { background: #38bdf8; color: #0f172a; border-color: #38bdf8; }
@@ -31,6 +32,7 @@
     .btn-test { background: #8b5cf6; color: #fff; font-size: 13px; padding: 9px; }
     .btn-small { width: auto; padding: 6px 10px; font-size: 12px; border-radius: 8px; }
     .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+    .btn-grid-4 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
     .btn-pause { background: #ef4444; color: #fff; }
     .btn-pause.paused { background: #22c55e; }
     .btn-skip { background: #f59e0b; color: #0f172a; }
@@ -60,20 +62,17 @@
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .url-row { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
     .url-row input { margin: 0; font-size: 13px; padding: 8px 10px; }
-    .sound-cat { background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 10px; margin-bottom: 10px; }
+    .sound-cat, .admin-item { background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 10px; margin-bottom: 8px; }
+    .admin-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; }
     .sound-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
     .sound-item { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
     .sound-item input { margin: 0; padding: 6px 8px; font-size: 13px; }
     .rule-item { background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 10px; margin-bottom: 8px; }
+    .cloud-badge { font-size: 11px; color: #4ade80; text-align: center; margin-top: 4px; min-height: 15px; }
     /* Pantalla de Login */
     #authScreen {
-      max-width: 400px;
-      margin: 40px auto;
-      background: #1e293b;
-      border: 1px solid #334155;
-      border-radius: 16px;
-      padding: 24px 20px;
-      box-shadow: 0 12px 30px rgba(0,0,0,0.45);
+      max-width: 400px; margin: 40px auto; background: #1e293b; border: 1px solid #334155;
+      border-radius: 16px; padding: 24px 20px; box-shadow: 0 12px 30px rgba(0,0,0,0.45);
     }
     #authScreen h2 { text-align: center; color: #38bdf8; margin-bottom: 6px; font-size: 22px; }
     .auth-sub { text-align: center; font-size: 13px; color: #94a3b8; margin-bottom: 18px; }
@@ -84,30 +83,15 @@
     /* Editor de Overlays */
     .canvas-wrap { display: flex; justify-content: center; margin: 12px 0; }
     #editorCanvas {
-      position: relative;
-      width: 240px;
-      height: 426px;
-      border: 2px solid #38bdf8;
-      border-radius: 12px;
-      overflow: hidden;
-      background-color: #1e293b;
+      position: relative; width: 240px; height: 426px; border: 2px solid #38bdf8; border-radius: 12px;
+      overflow: hidden; background-color: #1e293b;
       background-image: linear-gradient(45deg, #0f172a 25%, transparent 25%), linear-gradient(-45deg, #0f172a 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #0f172a 75%), linear-gradient(-45deg, transparent 75%, #0f172a 75%);
-      background-size: 20px 20px;
-      background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
-      touch-action: none;
+      background-size: 20px 20px; background-position: 0 0, 0 10px, 10px -10px, -10px 0px; touch-action: none;
     }
     .drag-box {
-      position: absolute;
-      background: rgba(15, 23, 42, 0.9);
-      border: 1.5px solid #38bdf8;
-      border-radius: 8px;
-      padding: 6px 8px;
-      font-size: 10px;
-      color: #fff;
-      cursor: grab;
-      user-select: none;
-      transform-origin: top left;
-      white-space: nowrap;
+      position: absolute; background: rgba(15, 23, 42, 0.9); border: 1.5px solid #38bdf8;
+      border-radius: 8px; padding: 6px 8px; font-size: 10px; color: #fff; cursor: grab;
+      user-select: none; transform-origin: top left; white-space: nowrap;
     }
     .drag-box:active { cursor: grabbing; border-color: #fbbf24; }
     .ov-card { background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 10px; margin-bottom: 8px; }
@@ -143,7 +127,7 @@
     <div class="auth-msg" id="authMsg"></div>
   </div>
 
-  <!-- PANEL PRINCIPAL (se muestra al iniciar sesión) -->
+  <!-- PANEL PRINCIPAL -->
   <div id="appContainer" style="display:none;">
     <div class="header-bar">
       <h1>Studio Live Voice</h1>
@@ -164,6 +148,7 @@
       <div class="card">
         <button class="btn-connect" onclick="conectar()">Conectar al Live</button>
         <div class="status" id="estado">Desconectado · Usuario: -</div>
+        <div class="cloud-badge" id="cloudStatus"></div>
       </div>
 
       <div class="card" style="padding:12px 14px;">
@@ -197,6 +182,16 @@
       </div>
 
       <div class="card">
+        <div class="section-title" style="margin-bottom:6px;">🧪 Probar eventos (sin estar en Live)</div>
+        <div class="btn-grid-4">
+          <button class="btn-test" onclick="simularEvento('gift')">🎁 Probar Regalo</button>
+          <button class="btn-test" onclick="simularEvento('follow')">🔔 Probar Follow</button>
+          <button class="btn-test" onclick="simularEvento('tap')">❤️ Probar Tap Tap</button>
+          <button class="btn-test" onclick="probarVoz()">🔊 Probar Voz TTS</button>
+        </div>
+      </div>
+
+      <div class="card">
         <div class="feed-header">
           <div class="section-title" style="margin:0;">Últimos eventos</div>
           <button class="btn-clear" onclick="limpiarPantalla()">Limpiar</button>
@@ -221,6 +216,35 @@
             <input type="number" id="likeGoal" value="1000" min="10" max="1000000" onchange="guardarMeta()">
           </div>
         </div>
+        <button class="btn-connect" style="margin-top:4px;padding:9px;" onclick="guardarEnNube(true)">☁️ Guardar ajustes en la nube</button>
+      </div>
+
+      <!-- SISTEMA DE ADMIN Y JERARQUÍA -->
+      <div class="card">
+        <div class="section-title">🛡️ Sistema de Admin y Volumen Global</div>
+        <label>Volumen GLOBAL (Dueño - afecta a todos): <span id="lblGlobalVol">100%</span></label>
+        <input type="range" id="rngGlobalVol" min="0" max="2" step="0.05" value="1" oninput="cambiarVolumenGlobal(this.value)">
+
+        <div class="btn-row" style="margin-top:8px;margin-bottom:8px;">
+          <button class="btn-connect btn-small" style="width:100%;" onclick="generarCodigoAdmin()">+ Generar código Admin</button>
+          <button class="btn-dark btn-small" style="width:100%;margin:0;" onclick="cargarAdmins()">↻ Actualizar lista</button>
+        </div>
+
+        <div class="url-row" style="margin-bottom:8px;">
+          <input type="text" id="newAdminEmail" placeholder="Correo de moderador/admin">
+          <button class="btn-copy" onclick="agregarAdminPorCorreo()">Agregar</button>
+        </div>
+
+        <div id="adminsList" style="margin-bottom:10px;">
+          <div style="font-size:12px;color:#64748b;">Cargando admins...</div>
+        </div>
+
+        <label>¿Eres moderador? Ingresa tu código de Admin:</label>
+        <div class="url-row">
+          <input type="text" id="redeemAdminCode" placeholder="Ej. ADMIN-8472">
+          <button class="btn-test btn-small" style="white-space:nowrap;" onclick="canjearCodigoAdmin()">Activar</button>
+        </div>
+        <div class="auth-msg" id="adminMsg" style="margin-top:6px;"></div>
       </div>
 
       <div class="card">
@@ -242,7 +266,7 @@
           <option value="es-CL-LorenzoNeural">🇨🇱 Lorenzo - Chile (Hombre)</option>
         </select>
 
-        <label>Volumen voz: <span id="lblVol">100%</span></label>
+        <label>Volumen personal (solo este navegador): <span id="lblVol">100%</span></label>
         <input type="range" id="rngVol" min="0" max="2" step="0.05" value="1" oninput="actualizarAudio()">
 
         <label>Velocidad: <span id="lblVel">1.00x</span></label>
@@ -283,6 +307,7 @@
         <div class="row"><span>Alerta nuevo seguidor</span><input type="checkbox" id="chkFollow" checked onchange="guardarAjustes()"></div>
         <div class="row"><span>Alerta compartir (share)</span><input type="checkbox" id="chkShare" checked onchange="guardarAjustes()"></div>
         <div class="row"><span>Alerta regalos</span><input type="checkbox" id="chkGift" checked onchange="guardarAjustes()"></div>
+        <div class="row"><span>Saludar primer Tap Tap</span><input type="checkbox" id="chkFirstTap" checked onchange="guardarAjustes()"></div>
         <div class="row"><span>Anti-spam (repeticiones)</span><input type="checkbox" id="chkSpam" checked onchange="guardarAjustes()"></div>
         <div class="row"><span>Bloquear enlaces (http / www)</span><input type="checkbox" id="chkLinks" checked onchange="guardarAjustes()"></div>
 
@@ -371,6 +396,7 @@
             <div class="drag-box" id="drag_taps" data-key="taps">❤️ Top 3 Tap Taps</div>
             <div class="drag-box" id="drag_donors" data-key="donors">🪙 Top 3 Donadores</div>
             <div class="drag-box" id="drag_info" data-key="info">🎮 Info Juego/Sala</div>
+            <div class="drag-box" id="drag_lastGift" data-key="lastGift">🎁 Último Regalo</div>
             <div class="drag-box" id="drag_alertas" data-key="alertas">🔔 Alerta / Respuesta</div>
           </div>
         </div>
@@ -384,8 +410,16 @@
   <div id="blackout" onclick="salirAhorro()">Toca para volver al panel</div>
 
   <script>
-    /* ---------- AUTENTICACIÓN (SUPABASE VÍA SERVIDOR) ---------- */
+    /* ---------- AUTENTICACIÓN Y NUBE (SUPABASE) ---------- */
     let authMode = 'login';
+    let globalVol = 1.0;
+
+    function getToken() { return localStorage.getItem('slv_token') || ''; }
+
+    function authHeaders() {
+      const t = getToken();
+      return { 'Content-Type': 'application/json', ...(t ? { Authorization: 'Bearer ' + t } : {}) };
+    }
 
     function cambiarAuthModo(mode) {
       authMode = mode;
@@ -402,10 +436,19 @@
       el.className = 'auth-msg ' + (cls || '');
     }
 
+    function setAdminMsg(text, cls) {
+      const el = document.getElementById('adminMsg');
+      if (!el) return;
+      el.textContent = text;
+      el.className = 'auth-msg ' + (cls || '');
+    }
+
     function mostrarApp(user) {
       document.getElementById('authScreen').style.display = 'none';
       document.getElementById('appContainer').style.display = 'block';
       document.getElementById('userEmailLabel').textContent = user?.email || 'Usuario';
+      cargarDesdeNube();
+      cargarAdmins();
     }
 
     function mostrarLogin() {
@@ -453,12 +496,10 @@
     }
 
     async function verificarSesionInicial() {
-      const token = localStorage.getItem('slv_token');
+      const token = getToken();
       if (!token) return mostrarLogin();
       try {
-        const res = await fetch('/api/auth/me', {
-          headers: { Authorization: 'Bearer ' + token }
-        });
+        const res = await fetch('/api/auth/me', { headers: { Authorization: 'Bearer ' + token } });
         const data = await res.json();
         if (res.ok && data.user) {
           mostrarApp(data.user);
@@ -471,7 +512,185 @@
       }
     }
 
-    /* ---------- RESTO DE TU BOT ---------- */
+    function recopilarSettings() {
+      return {
+        username: document.getElementById('username').value.trim(),
+        likeGoal: parseInt(document.getElementById('likeGoal').value, 10) || 1000,
+        voice: document.getElementById('selectVoz').value,
+        maxChars: document.getElementById('maxChars').value,
+        cooldownSec: document.getElementById('cooldownSec').value,
+        badWords: document.getElementById('badWords').value,
+        blockedUsers: document.getElementById('blockedUsers').value,
+        readMode: document.getElementById('readMode').value,
+        whoFilter: document.getElementById('whoFilter').value,
+        curGame: document.getElementById('curGame').value.trim(),
+        curRoom: document.getElementById('curRoom').value.trim(),
+        rules: autoRules,
+        chkChat: document.getElementById('chkChat').checked,
+        chkFollow: document.getElementById('chkFollow').checked,
+        chkShare: document.getElementById('chkShare').checked,
+        chkGift: document.getElementById('chkGift').checked,
+        chkFirstTap: document.getElementById('chkFirstTap').checked,
+        chkSpam: document.getElementById('chkSpam').checked,
+        chkLinks: document.getElementById('chkLinks').checked
+      };
+    }
+
+    async function guardarEnNube(avisar = false) {
+      if (!getToken()) return;
+      const badge = document.getElementById('cloudStatus');
+      try {
+        const res = await fetch('/api/config', {
+          method: 'POST',
+          headers: authHeaders(),
+          body: JSON.stringify({
+            settings: recopilarSettings(),
+            overlay_config: ovConfig,
+            global_volume: globalVol
+          })
+        });
+        if (res.ok) {
+          if (badge) badge.textContent = '☁️ Ajustes sincronizados en la nube';
+          if (avisar) sonarBase(780, 0.15);
+        } else {
+          if (badge) badge.textContent = '⚠️ No se pudo guardar en la nube';
+        }
+      } catch (e) {
+        if (badge) badge.textContent = '⚠️ Sin conexión a la nube';
+      }
+    }
+
+    async function cargarDesdeNube() {
+      if (!getToken()) return;
+      try {
+        const res = await fetch('/api/config', { headers: authHeaders() });
+        const data = await res.json();
+        if (!res.ok) return;
+
+        const s = data.settings || {};
+        if (s.username !== undefined) document.getElementById('username').value = s.username;
+        if (s.likeGoal !== undefined) document.getElementById('likeGoal').value = s.likeGoal;
+        if (s.voice) document.getElementById('selectVoz').value = s.voice;
+        if (s.maxChars !== undefined) document.getElementById('maxChars').value = s.maxChars;
+        if (s.cooldownSec !== undefined) document.getElementById('cooldownSec').value = s.cooldownSec;
+        if (s.badWords !== undefined) document.getElementById('badWords').value = s.badWords;
+        if (s.blockedUsers !== undefined) document.getElementById('blockedUsers').value = s.blockedUsers;
+        if (s.readMode) document.getElementById('readMode').value = s.readMode;
+        if (s.whoFilter) document.getElementById('whoFilter').value = s.whoFilter;
+        if (s.curGame !== undefined) document.getElementById('curGame').value = s.curGame;
+        if (s.curRoom !== undefined) document.getElementById('curRoom').value = s.curRoom;
+        if (Array.isArray(s.rules) && s.rules.length) autoRules = s.rules;
+        ['chkChat','chkFollow','chkShare','chkGift','chkFirstTap','chkSpam','chkLinks'].forEach(id => {
+          if (typeof s[id] === 'boolean') document.getElementById(id).checked = s[id];
+        });
+
+        if (data.overlay_config && data.overlay_config.items) {
+          ovConfig = data.overlay_config;
+          if (!ovConfig.items.lastGift) ovConfig.items.lastGift = { show: true, x: 5, y: 65, scale: 1 };
+        }
+        if (data.global_volume !== undefined) {
+          globalVol = Number(data.global_volume);
+          document.getElementById('rngGlobalVol').value = globalVol;
+          document.getElementById('lblGlobalVol').textContent = Math.round(globalVol * 100) + '%';
+        }
+        renderRules();
+        actualizarLienzo();
+        renderOvControls();
+        actualizarEstadoTexto(`Desconectado · Usuario: ${document.getElementById('username').value.trim() || '-'}`);
+        document.getElementById('cloudStatus').textContent = '☁️ Ajustes cargados desde Supabase';
+      } catch (e) {}
+    }
+
+    /* ---------- SISTEMA DE ADMIN ---------- */
+    async function cargarAdmins() {
+      const wrap = document.getElementById('adminsList');
+      if (!getToken() || !wrap) return;
+      try {
+        const res = await fetch('/api/admins', { headers: authHeaders() });
+        const data = await res.json();
+        if (!res.ok) { wrap.innerHTML = '<div style="font-size:12px;color:#f87171;">No se pudo cargar la lista.</div>'; return; }
+        const list = data.admins || [];
+        if (!list.length) {
+          wrap.innerHTML = '<div style="font-size:12px;color:#64748b;">Aún no tienes admins ni códigos activos.</div>';
+          return;
+        }
+        wrap.innerHTML = list.map(a => `
+          <div class="admin-item">
+            <div>
+              <b>${a.admin_code ? '🔑 ' + a.admin_code : '📧 ' + (a.admin_email || '-')}</b>
+              <div style="font-size:11px;color:#94a3b8;">Rol: ${a.role}</div>
+            </div>
+            <button class="btn-del btn-small" onclick="borrarAdmin('${a.id}')">🗑️</button>
+          </div>
+        `).join('');
+      } catch (e) {}
+    }
+
+    async function generarCodigoAdmin() {
+      setAdminMsg('Generando código...', '');
+      try {
+        const res = await fetch('/api/admins/code', { method: 'POST', headers: authHeaders() });
+        const data = await res.json();
+        if (!res.ok) return setAdminMsg(data.error || 'Error generando código', 'err');
+        setAdminMsg('¡Código creado: ' + data.code + '!', 'ok');
+        cargarAdmins();
+      } catch (e) { setAdminMsg('Error de conexión', 'err'); }
+    }
+
+    async function agregarAdminPorCorreo() {
+      const email = document.getElementById('newAdminEmail').value.trim();
+      if (!email) return setAdminMsg('Escribe un correo válido.', 'err');
+      try {
+        const res = await fetch('/api/admins/email', {
+          method: 'POST',
+          headers: authHeaders(),
+          body: JSON.stringify({ email })
+        });
+        const data = await res.json();
+        if (!res.ok) return setAdminMsg(data.error || 'Error agregando admin', 'err');
+        document.getElementById('newAdminEmail').value = '';
+        setAdminMsg('Admin agregado: ' + email, 'ok');
+        cargarAdmins();
+      } catch (e) { setAdminMsg('Error de conexión', 'err'); }
+    }
+
+    async function borrarAdmin(id) {
+      try {
+        await fetch('/api/admins/' + id, { method: 'DELETE', headers: authHeaders() });
+        cargarAdmins();
+      } catch (e) {}
+    }
+
+    async function canjearCodigoAdmin() {
+      const code = document.getElementById('redeemAdminCode').value.trim();
+      if (!code) return setAdminMsg('Escribe el código de Admin.', 'err');
+      try {
+        const res = await fetch('/api/admins/redeem', {
+          method: 'POST',
+          headers: authHeaders(),
+          body: JSON.stringify({ code })
+        });
+        const data = await res.json();
+        if (!res.ok) return setAdminMsg(data.error || 'Código inválido', 'err');
+        setAdminMsg('✅ ¡Permisos de Admin activados!', 'ok');
+      } catch (e) { setAdminMsg('Error de conexión', 'err'); }
+    }
+
+    async function cambiarVolumenGlobal(val) {
+      globalVol = parseFloat(val);
+      document.getElementById('lblGlobalVol').textContent = Math.round(globalVol * 100) + '%';
+      actualizarAudio();
+      if (!getToken()) return;
+      try {
+        await fetch('/api/volume/global', {
+          method: 'POST',
+          headers: authHeaders(),
+          body: JSON.stringify({ volume: globalVol })
+        });
+      } catch (e) {}
+    }
+
+    /* ---------- BOT Y OVERLAYS ---------- */
     const socket = io();
     let pausado = false;
     let cola = [];
@@ -492,6 +711,7 @@
         taps:    { show: true, x: 5,  y: 15, scale: 1 },
         donors:  { show: true, x: 55, y: 15, scale: 1 },
         info:    { show: true, x: 5,  y: 35, scale: 1 },
+        lastGift:{ show: true, x: 5,  y: 65, scale: 1 },
         alertas: { show: true, x: 10, y: 50, scale: 1 }
       }
     };
@@ -501,6 +721,7 @@
       taps: '❤️ Top 3 Tap Taps',
       donors: '🪙 Top 3 Donadores',
       info: '🎮 Info Juego / Sala',
+      lastGift: '🎁 Último Regalo',
       alertas: '🔔 Alertas / Primer Tap'
     };
 
@@ -541,6 +762,22 @@
       el.innerHTML = arr.map((x, i) => `<div class="top-row"><span>#${i + 1} ${x.user}</span><b>${x.total}</b></div>`).join('');
     }
 
+    function simularEvento(tipo) {
+      if (tipo === 'gift') {
+        agregarLog(`🎁 <b>[PRUEBA]</b> UsuarioDemo envió Rosa x5`);
+        sonarAlertaCategoria('gift');
+        hablar('Gracias Usuario Demo por Rosa');
+        socket.emit('triggerTestAlert');
+      } else if (tipo === 'follow') {
+        agregarLog(`🔔 <b>[PRUEBA]</b> UsuarioDemo te empezó a seguir`);
+        sonarAlertaCategoria('follow');
+        hablar('Gracias por seguir, Usuario Demo');
+      } else if (tipo === 'tap') {
+        agregarLog(`❤️ <b>[PRUEBA]</b> UsuarioDemo dio sus primeros tap taps`);
+        hablar('Gracias por los tap taps, Usuario Demo');
+      }
+    }
+
     /* ---------- AJUSTES Y RESPALDO ---------- */
     function cargarAjustes() {
       const get = (k) => localStorage.getItem(k);
@@ -561,7 +798,7 @@
       if (get('tv_rules')) {
         try { autoRules = JSON.parse(get('tv_rules')); } catch (e) {}
       }
-      ['chkChat', 'chkFollow', 'chkShare', 'chkGift', 'chkSpam', 'chkLinks'].forEach(id => {
+      ['chkChat', 'chkFollow', 'chkShare', 'chkGift', 'chkFirstTap', 'chkSpam', 'chkLinks'].forEach(id => {
         if (get(`tv_${id}`) !== null) document.getElementById(id).checked = get(`tv_${id}`) === 'true';
       });
       document.getElementById('lblAlertVol').textContent = `${Math.round(parseFloat(document.getElementById('rngAlertVol').value) * 100)}%`;
@@ -583,15 +820,17 @@
       set('tv_blockedUsers', document.getElementById('blockedUsers').value);
       set('tv_readMode', document.getElementById('readMode').value);
       set('tv_whoFilter', document.getElementById('whoFilter').value);
-      ['chkChat', 'chkFollow', 'chkShare', 'chkGift', 'chkSpam', 'chkLinks'].forEach(id => {
+      ['chkChat', 'chkFollow', 'chkShare', 'chkGift', 'chkFirstTap', 'chkSpam', 'chkLinks'].forEach(id => {
         set(`tv_${id}`, document.getElementById(id).checked);
       });
+      guardarEnNube(false);
     }
 
     function guardarMeta() {
       const g = parseInt(document.getElementById('likeGoal').value, 10) || 1000;
       localStorage.setItem('tv_likeGoal', g);
       socket.emit('setGoal', g);
+      guardarEnNube(false);
     }
 
     function guardarAlertVol() {
@@ -607,7 +846,7 @@
       document.getElementById('lblVel').textContent = `${vel.toFixed(2)}x`;
       localStorage.setItem('tv_vol', vol);
       localStorage.setItem('tv_vel', vel);
-      if (gainNode) gainNode.gain.value = vol;
+      if (gainNode) gainNode.gain.value = vol * globalVol;
       if (audioActual) audioActual.playbackRate = vel;
     }
 
@@ -641,7 +880,8 @@
           cargarAjustes();
           actualizarLienzo();
           renderOvControls();
-          alert('✅ Respaldo cargado correctamente.');
+          guardarEnNube(true);
+          alert('✅ Respaldo cargado y guardado en la nube.');
         } catch (e) {
           alert('❌ El archivo no es un respaldo válido.');
         }
@@ -712,7 +952,7 @@
 
     function reproducirUrl(url) {
       const a = new Audio(url);
-      a.volume = Math.min(1, parseFloat(document.getElementById('rngAlertVol').value));
+      a.volume = Math.min(1, parseFloat(document.getElementById('rngAlertVol').value) * globalVol);
       a.play().catch(() => {});
     }
 
@@ -723,7 +963,7 @@
       osc.frequency.value = freq;
       osc.connect(gain);
       gain.connect(ctx.destination);
-      const vol = Math.min(1, parseFloat(document.getElementById('rngAlertVol').value)) * 0.4;
+      const vol = Math.min(1, parseFloat(document.getElementById('rngAlertVol').value) * globalVol) * 0.4;
       gain.gain.setValueAtTime(Math.max(0.01, vol), ctx.currentTime);
       osc.start();
       gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + dur);
@@ -774,6 +1014,7 @@
       localStorage.setItem('tv_curGame', document.getElementById('curGame').value.trim());
       localStorage.setItem('tv_curRoom', document.getElementById('curRoom').value.trim());
       localStorage.setItem('tv_rules', JSON.stringify(autoRules));
+      guardarEnNube(false);
     }
 
     function buscarRespuestaAuto(usuario, mensaje) {
@@ -809,8 +1050,10 @@
       document.getElementById('ovInfoText').value = ovConfig.infoText || '';
 
       Object.keys(OV_LABELS).forEach(k => {
-        const it = ovConfig.items[k] || { show: true, x: 5, y: 5, scale: 1 };
+        if (!ovConfig.items[k]) ovConfig.items[k] = { show: true, x: 5, y: 65, scale: 1 };
+        const it = ovConfig.items[k];
         const box = document.getElementById('drag_' + k);
+        if (!box) return;
         box.style.display = it.show ? 'block' : 'none';
         box.style.background = `rgba(15, 23, 42, ${op})`;
         if (it.x >= 70) {
@@ -830,6 +1073,7 @@
     function renderOvControls() {
       const wrap = document.getElementById('ovControls');
       wrap.innerHTML = Object.keys(OV_LABELS).map(k => {
+        if (!ovConfig.items[k]) ovConfig.items[k] = { show: true, x: 5, y: 65, scale: 1 };
         const it = ovConfig.items[k];
         return `
           <div class="ov-card">
@@ -905,7 +1149,7 @@
 
     function guardarOverlay(avisar) {
       socket.emit('saveOverlayConfig', ovConfig);
-      if (avisar) sonarBase(780, 0.15);
+      guardarEnNube(avisar);
     }
 
     document.querySelectorAll('.drag-box').forEach(box => {
@@ -915,7 +1159,7 @@
         dragging = true;
         const pt = e.touches ? e.touches[0] : e;
         startX = pt.clientX; startY = pt.clientY;
-        origX = ovConfig.items[key].x; origY = ovConfig.items[key].y;
+        origX = ovConfig.items[key]?.x || 0; origY = ovConfig.items[key]?.y || 0;
         e.preventDefault();
       };
       const move = (e) => {
@@ -999,11 +1243,11 @@
         if (audioCtx.state === 'suspended') audioCtx.resume();
         const src = audioCtx.createMediaElementSource(audioActual);
         gainNode = audioCtx.createGain();
-        gainNode.gain.value = parseFloat(document.getElementById('rngVol').value);
+        gainNode.gain.value = parseFloat(document.getElementById('rngVol').value) * globalVol;
         src.connect(gainNode);
         gainNode.connect(audioCtx.destination);
       } catch (e) {
-        audioActual.volume = Math.min(1, parseFloat(document.getElementById('rngVol').value));
+        audioActual.volume = Math.min(1, parseFloat(document.getElementById('rngVol').value) * globalVol);
       }
 
       const fin = () => { hablando = false; audioActual = null; procesarCola(); };
@@ -1069,7 +1313,18 @@
     /* ---------- EVENTOS SOCKET ---------- */
     socket.on('estado', d => actualizarEstadoTexto(d.conectado ? `🟢 Conectado a @${d.usuario}` : `🔴 Error: ${d.error}`));
     socket.on('soundsUpdated', d => { soundsData = d; renderSoundsManager(); });
-    socket.on('overlayConfig', cfg => { ovConfig = cfg; actualizarLienzo(); renderOvControls(); });
+    socket.on('overlayConfig', cfg => {
+      ovConfig = cfg;
+      if (!ovConfig.items.lastGift) ovConfig.items.lastGift = { show: true, x: 5, y: 65, scale: 1 };
+      actualizarLienzo();
+      renderOvControls();
+    });
+    socket.on('globalVolume', v => {
+      globalVol = Number(v);
+      document.getElementById('rngGlobalVol').value = globalVol;
+      document.getElementById('lblGlobalVol').textContent = Math.round(globalVol * 100) + '%';
+      actualizarAudio();
+    });
 
     socket.on('stats', d => {
       document.getElementById('totalLikes').textContent = d.totalLikes.toLocaleString();
@@ -1136,6 +1391,9 @@
 
     socket.on('firstTap', d => {
       agregarLog(`❤️ <b>${d.usuario}</b> dio sus primeros tap taps`);
+      if (document.getElementById('chkFirstTap').checked) {
+        hablar(`Gracias por los tap taps, ${limpiarEmojis(d.usuario)}`);
+      }
     });
 
     cargarAjustes();
