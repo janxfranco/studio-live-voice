@@ -73,6 +73,7 @@ let coinsByUser = {};
 let firstTappers = new Set();
 let lastGiftData = null;
 let globalVolume = 1.0;
+let likeLogsCount = 0;
 
 function getTop3(obj) {
     return Object.entries(obj)
@@ -99,6 +100,7 @@ function resetLiveCounters() {
     coinsByUser = {};
     firstTappers = new Set();
     lastGiftData = null;
+    likeLogsCount = 0;
     emitStats();
 }
 
@@ -651,38 +653,34 @@ io.on('connection', (socket) => {
             io.emit('share', { usuario });
         });
 
-// 1. Escuchar los eventos de like (para el Top de tappers y sumar rápido)
         connection.on('like', data => {
-          const usuario = data.user?.nickname || data.user?.uniqueId || data.nickname || 'Usuario';
-          const count = Number(data.likeCount) || 1;
-          const realTotal = Number(data.totalLikeCount) || 0;
-        
-          // Si llega el total real, sincronizarlo inmediatamente
-          if (realTotal > totalLikes) {
-            totalLikes = realTotal;
-          } else {
-            totalLikes += count;
-          }
-        
-          likesByUser[usuario] = (likesByUser[usuario] || 0) + count;
-          emitStats();
-        
-          if (!firstTappers.has(usuario)) {
-            firstTappers.add(usuario);
-            io.emit('firstTap', { usuario });
-          }
-        });
-        
-        // 2. Sincronización nativa con el contador global de TikTok (NUNCA SE QUEDA ATRÁS)
-        connection.on('roomUser', data => {
-          // TikTok envía aquí el total oficial de likes de la sala de forma periódica
-          if (data && data.totalLikes) {
-            const totalOficial = Number(data.totalLikes);
-            if (totalOficial > totalLikes) {
-              totalLikes = totalOficial;
-              emitStats();
+            if (likeLogsCount < 5) {
+                likeLogsCount++;
+                console.log('LIKE RAW:', JSON.stringify({
+                    likeCount: data?.likeCount,
+                    totalLikeCount: data?.totalLikeCount,
+                    totalLikes: data?.totalLikes,
+                    keys: Object.keys(data || {})
+                }));
             }
-          }
+
+            const usuario = data?.user?.nickname || data?.user?.uniqueId || data?.nickname || data?.uniqueId || 'Usuario';
+            const count = Number(data?.likeCount ?? data?.count ?? 1) || 1;
+            const realTotal = Number(data?.totalLikeCount ?? data?.totalLikes ?? 0) || 0;
+
+            if (realTotal > totalLikes) {
+                totalLikes = realTotal;
+            } else {
+                totalLikes += count;
+            }
+
+            likesByUser[usuario] = (likesByUser[usuario] || 0) + count;
+            emitStats();
+
+            if (!firstTappers.has(usuario)) {
+                firstTappers.add(usuario);
+                io.emit('firstTap', { usuario });
+            }
         });
 
         connection.on('gift', data => {
