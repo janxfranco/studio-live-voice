@@ -3,9 +3,11 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { Server } = require('socket.io');
-const { TikTokLiveConnection } = require('tiktok-live-connector');
+const { TikTokLiveConnection, RoomIdRouteConfig } = require('tiktok-live-connector');
 const { MsEdgeTTS, OUTPUT_FORMAT } = require('msedge-tts');
 const { createClient } = require('@supabase/supabase-js');
+
+RoomIdRouteConfig.skipFetchRoomIdFromEulerRoute = true;
 
 const app = express();
 const server = http.createServer(app);
@@ -28,8 +30,8 @@ if (supabase) {
 
 const SOUNDS_DIR = path.join(__dirname, 'sonidos');
 const SOUNDS_DB = path.join(SOUNDS_DIR, 'config.json');
-const OVERLAY_DB = path.join(__dirname, 'overlay-config.json');
-const GOALS_DB = path.join(__dirname, 'goals-state.json');
+const OVERLAY_DB = path.join(SOUNDS_DIR, '..', 'overlay-config.json');
+const GOALS_DB = path.join(SOUNDS_DIR, '..', 'goals-state.json');
 
 if (!fs.existsSync(SOUNDS_DIR)) fs.mkdirSync(SOUNDS_DIR, { recursive: true });
 app.use('/sonidos', express.static(SOUNDS_DIR));
@@ -903,7 +905,10 @@ io.on('connection', (socket) => {
         if (connection) connection.disconnect();
         resetLiveCounters(false);
 
-        connection = new TikTokLiveConnection(cleanUser);
+        connection = new TikTokLiveConnection(cleanUser, {
+            processInitialData: true,
+            enableExtendedGiftInfo: false
+        });
 
         connection.connect().then((state) => {
             io.emit('estado', { conectado: true, usuario: cleanUser });
