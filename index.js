@@ -15,7 +15,7 @@ const io = new Server(server);
 
 app.use(express.json({ limit: '15mb' }));
 
-// Conexión a Supabase usando las variables de entorno en Render
+// Conexión a Supabase usando las variables de entorno en Railway/Render
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY;
 const supabase = (SUPABASE_URL && SUPABASE_ANON_KEY)
@@ -779,8 +779,15 @@ app.get('/overlay/todo', (req, res) => {
     if (!showBigGift) return;
     const el = document.getElementById('ov_bigGift');
     const media = document.getElementById('bigGiftMedia');
+    media.innerHTML = '';
     if (d.giftPictureUrl) {
-      media.innerHTML = '<img src="' + d.giftPictureUrl + '" alt="regalo" onerror="this.outerHTML=\'<div class=big-gift-emoji>🎁</div>\'">';
+      const img = document.createElement('img');
+      img.src = d.giftPictureUrl;
+      img.alt = 'regalo';
+      img.onerror = function() {
+        media.innerHTML = '<div class="big-gift-emoji">🎁</div>';
+      };
+      media.appendChild(img);
     } else {
       media.innerHTML = '<div class="big-gift-emoji">🎁</div>';
     }
