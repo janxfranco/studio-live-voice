@@ -383,19 +383,31 @@
     <!-- PESTAÑA 3: EDITOR DE OVERLAYS -->
     <div class="tab-panel" id="panelOverlays">
       <div class="card">
-        <div class="section-title">📺 URL Única para OBS / Live Studio</div>
+        <div class="section-title">📺 URL Única para OBS / Live Studio / PRISM</div>
         <div class="url-row">
           <input type="text" id="urlTodo" readonly>
           <button class="btn-copy" onclick="copiarUrl('urlTodo', this)">Copiar</button>
         </div>
         <p style="font-size:12px;color:#94a3b8;margin-top:6px;">
-          Recuerda poner el mismo <b>Ancho × Alto</b> en las propiedades de la fuente Navegador de OBS o TikTok Live Studio.
+          Recuerda poner el mismo <b>Ancho × Alto</b> en las propiedades de la fuente Navegador.
         </p>
-        <button class="btn-test" style="margin-top:8px;" onclick="probarAlertaOverlay()">🔔 Probar alerta en pantalla</button>
+        <div class="btn-row" style="margin-top:8px;margin-bottom:0;">
+          <button class="btn-test" onclick="probarAlertaOverlay()">🔔 Probar alerta</button>
+          <button class="btn-skip" onclick="probarRegaloGrande()">🎁 Probar Regalo Grande</button>
+        </div>
       </div>
 
       <div class="card">
-        <div class="section-title">🎨 Editor Visual (Ancho y Alto Independientes)</div>
+        <div class="section-title">🎨 Editor Visual y 5 Estilos de Widgets</div>
+        <label>Estilo visual de los widgets:</label>
+        <select id="ovTheme" onchange="cambiarTema(this.value)">
+          <option value="classic">1. Clásico Oscuro (Borde celeste)</option>
+          <option value="neon">2. Gamer Neón (Glow morado y cian)</option>
+          <option value="minimal">3. Minimalista (Sin fondo / Solo texto con sombra)</option>
+          <option value="tiktok">4. TikTok Cyber (Rosa y cian)</option>
+          <option value="gold">5. Dorado VIP (Elegante oro brillante)</option>
+        </select>
+
         <div class="btn-row" style="margin-bottom:8px;">
           <button class="btn-dark" style="margin:0;padding:8px;" onclick="setPreset(1080,1920)">📱 Vertical (1080×1920)</button>
           <button class="btn-dark" style="margin:0;padding:8px;" onclick="setPreset(1920,1080)">🖥️ Horizontal (1920×1080)</button>
@@ -419,7 +431,8 @@
             <div class="drag-box" id="drag_donors" data-key="donors">🪙 Top 3 Donadores</div>
             <div class="drag-box" id="drag_info" data-key="info">🎮 Info Juego/Sala</div>
             <div class="drag-box" id="drag_lastGift" data-key="lastGift">🎁 Último Regalo</div>
-            <div class="drag-box" id="drag_alertas" data-key="alertas">🔔 Alerta / Respuesta</div>
+            <div class="drag-box" id="drag_alertas" data-key="alertas">🔔 Alerta (Follow/Share/Tap)</div>
+            <div class="drag-box" id="drag_bigGift" data-key="bigGift" style="border-color:#fbbf24;color:#fef08a;">🎉 Regalo Grande</div>
           </div>
         </div>
 
@@ -742,6 +755,7 @@
       width: 1080,
       height: 1920,
       bgOpacity: 0.85,
+      theme: 'classic',
       infoText: '🎮 Juego: Por definir\n🔑 Sala: - | Clave: -',
       items: {
         meta:     { show: true, x: 5,  y: 4,  scale: 1, width: 380, height: 0 },
@@ -750,7 +764,8 @@
         donors:   { show: true, x: 55, y: 20, scale: 1, width: 220, height: 0 },
         info:     { show: true, x: 5,  y: 38, scale: 1, width: 320, height: 0 },
         lastGift: { show: true, x: 5,  y: 68, scale: 1, width: 260, height: 0 },
-        alertas:  { show: true, x: 10, y: 52, scale: 1, width: 340, height: 0 }
+        alertas:  { show: true, x: 10, y: 52, scale: 1, width: 340, height: 0 },
+        bigGift:  { show: true, x: 5,  y: 30, scale: 1, width: 420, height: 0 }
       }
     };
 
@@ -760,8 +775,9 @@
       taps: '❤️ Top 3 Tap Taps',
       donors: '🪙 Top 3 Donadores',
       info: '🎮 Info Juego / Sala',
-      lastGift: '🎁 Último Regalo',
-      alertas: '🔔 Alertas / Primer Tap'
+      lastGift: '🎁 Último Regalo (Fijo)',
+      alertas: '🔔 Alertas (Seguir / Compartir / Tap)',
+      bigGift: '🎉 Regalo Grande (Animación)'
     };
 
     function asegurarDefaultsOv() {
@@ -772,8 +788,10 @@
         donors:   { show: true, x: 55, y: 20, scale: 1, width: 220, height: 0 },
         info:     { show: true, x: 5,  y: 38, scale: 1, width: 320, height: 0 },
         lastGift: { show: true, x: 5,  y: 68, scale: 1, width: 260, height: 0 },
-        alertas:  { show: true, x: 10, y: 52, scale: 1, width: 340, height: 0 }
+        alertas:  { show: true, x: 10, y: 52, scale: 1, width: 340, height: 0 },
+        bigGift:  { show: true, x: 5,  y: 30, scale: 1, width: 420, height: 0 }
       };
+      if (!ovConfig.theme) ovConfig.theme = 'classic';
       if (!ovConfig.items) ovConfig.items = {};
       Object.keys(defaults).forEach(k => {
         if (!ovConfig.items[k]) ovConfig.items[k] = defaults[k];
@@ -1118,6 +1136,7 @@
       canvas.style.height = Math.round(h * ratio) + 'px';
       document.getElementById('ovW').value = w;
       document.getElementById('ovH').value = h;
+      document.getElementById('ovTheme').value = ovConfig.theme || 'classic';
       const op = ovConfig.bgOpacity !== undefined ? ovConfig.bgOpacity : 0.85;
       document.getElementById('rngBgOp').value = op;
       document.getElementById('lblBgOp').textContent = Math.round(op * 100) + '%';
@@ -1128,8 +1147,8 @@
         const box = document.getElementById('drag_' + k);
         if (!box) return;
         box.style.display = it.show ? 'block' : 'none';
-        box.style.background = `rgba(15, 23, 42, ${op})`;
-        if (it.x >= 70) {
+        box.style.background = ovConfig.theme === 'minimal' ? 'transparent' : `rgba(15, 23, 42, ${op})`;
+        if (xEsDerecha(it.x)) {
           box.style.left = 'auto';
           box.style.right = Math.max(0, 100 - it.x) + '%';
           box.style.transformOrigin = 'top right';
@@ -1146,6 +1165,8 @@
         else box.style.height = 'auto';
       });
     }
+
+    function xEsDerecha(x) { return Number(x) >= 70; }
 
     function renderOvControls() {
       asegurarDefaultsOv();
@@ -1173,6 +1194,12 @@
             <input type="range" min="0.5" max="3.0" step="0.05" value="${it.scale || 1}" oninput="scaleOvItem('${k}', this.value)">
           </div>`;
       }).join('');
+    }
+
+    function cambiarTema(theme) {
+      ovConfig.theme = theme;
+      actualizarLienzo();
+      guardarOverlay(false);
     }
 
     function setPreset(w, h) {
@@ -1235,6 +1262,11 @@
     function probarAlertaOverlay() {
       socket.emit('triggerTestAlert');
       sonarBase(880, 0.2);
+    }
+
+    function probarRegaloGrande() {
+      socket.emit('triggerTestBigGift');
+      sonarAlertaCategoria('gift');
     }
 
     function guardarOverlay(avisar) {
