@@ -905,17 +905,35 @@ io.on('connection', (socket) => {
 
         connection = new TikTokLiveConnection(cleanUser);
 
-        connection.connect().then(() => {
+        connection.connect().then((state) => {
             io.emit('estado', { conectado: true, usuario: cleanUser });
             console.log(`¡Conectado al Live de @${cleanUser}!`);
+            const initialViewers = Number(state?.roomInfo?.user_count ?? state?.roomInfo?.viewerCount ?? 0);
+            if (initialViewers > 0) {
+                viewerCount = initialViewers;
+                if (viewerCount > peakViewers) peakViewers = viewerCount;
+                emitStats();
+            }
         }).catch(err => {
             io.emit('estado', { conectado: false, error: err.message });
             console.error('Error:', err.message);
         });
 
+        let roomLogsCount = 0;
         connection.on('roomUser', data => {
-            const count = Number(data?.viewerCount ?? 0);
-            if (count >= 0) {
+            if (roomLogsCount < 3) {
+                roomLogsCount++;
+                console.log('ROOM USER RAW:', JSON.stringify(data));
+            }
+            const count = Number(
+                data?.viewerCount ??
+                data?.total ??
+                data?.totalUser ??
+                data?.userCount ??
+                data?.roomUserCount ??
+                0
+            );
+            if (!isNaN(count) && count >= 0) {
                 viewerCount = count;
                 if (viewerCount > peakViewers) peakViewers = viewerCount;
                 emitStats();
