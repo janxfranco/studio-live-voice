@@ -54,6 +54,7 @@ let overlayConfig = loadJSON(OVERLAY_DB, {
     width: 1080,
     height: 1920,
     bgOpacity: 0.85,
+    theme: 'classic',
     infoText: '🎮 Juego: Por definir\n🔑 Sala: - | Clave: -',
     items: {
         meta:     { show: true, x: 5,  y: 4,  scale: 1, width: 380, height: 0 },
@@ -62,6 +63,7 @@ let overlayConfig = loadJSON(OVERLAY_DB, {
         donors:   { show: true, x: 55, y: 20, scale: 1, width: 220, height: 0 },
         info:     { show: true, x: 5,  y: 38, scale: 1, width: 320, height: 0 },
         alertas:  { show: true, x: 10, y: 52, scale: 1, width: 340, height: 0 },
+        bigGift:  { show: true, x: 5,  y: 30, scale: 1, width: 420, height: 0 },
         lastGift: { show: true, x: 5,  y: 68, scale: 1, width: 260, height: 0 }
     }
 });
@@ -149,7 +151,6 @@ function resetLiveCounters(forceAll = false) {
     emitStats();
 }
 
-// Helper para verificar el token JWT del usuario
 async function getAuthUser(req) {
     if (!supabase) return null;
     const authHeader = req.headers.authorization || '';
@@ -477,7 +478,7 @@ app.get('/tts', async (req, res) => {
     }
 });
 
-// OVERLAY UNIFICADO (1 sola URL transparente para OBS / Live Studio)
+// OVERLAY UNIFICADO (1 sola URL transparente para OBS / Live Studio / PRISM)
 app.get('/overlay/todo', (req, res) => {
     res.send(`<!DOCTYPE html>
 <html lang="es">
@@ -486,24 +487,61 @@ app.get('/overlay/todo', (req, res) => {
 <title>Studio Live Voice Overlay</title>
 <script src="/socket.io/socket.io.js"></script>
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, sans-serif; }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
   html, body { width: 100%; height: 100%; background: transparent; overflow: hidden; color: #fff; }
   #stage { position: relative; width: 100%; height: 100%; }
   .item { position: absolute; transform-origin: top left; display: none; }
   .box {
     background: rgba(15, 23, 42, var(--bg-op, 0.85));
-    border: 1px solid rgba(56, 189, 248, 0.45);
+    border: 1.5px solid rgba(56, 189, 248, 0.45);
     border-radius: 14px;
     padding: 12px 15px;
     box-shadow: 0 8px 24px rgba(0,0,0,0.35);
     display: flex;
     flex-direction: column;
     justify-content: center;
+    transition: all 0.25s ease;
   }
+
+  /* ====== 5 TEMAS PERSONALIZABLES ====== */
+  /* 1. Clásico Oscuro */
+  body.theme-classic .box {
+    background: rgba(15, 23, 42, var(--bg-op, 0.85));
+    border: 1.5px solid rgba(56, 189, 248, 0.55);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+  }
+  /* 2. Gamer Neón */
+  body.theme-neon .box {
+    background: rgba(9, 9, 18, var(--bg-op, 0.88));
+    border: 2px solid #a855f7;
+    box-shadow: 0 0 18px rgba(168, 85, 247, 0.65), inset 0 0 12px rgba(56, 189, 248, 0.25);
+    text-shadow: 0 0 8px rgba(56, 189, 248, 0.6);
+  }
+  /* 3. Minimalista (Sin cajita / Transparente) */
+  body.theme-minimal .box {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    text-shadow: 2px 2px 6px rgba(0,0,0,0.95), -1px -1px 4px rgba(0,0,0,0.9);
+    padding: 6px 8px;
+  }
+  /* 4. TikTok Cyber (Rosa y Cian) */
+  body.theme-tiktok .box {
+    background: linear-gradient(135deg, rgba(15, 10, 24, var(--bg-op, 0.9)), rgba(24, 8, 22, var(--bg-op, 0.9)));
+    border: 2px solid #00f2ea;
+    box-shadow: -3px -3px 14px rgba(0, 242, 234, 0.4), 3px 3px 14px rgba(255, 0, 80, 0.45);
+  }
+  /* 5. Dorado VIP */
+  body.theme-gold .box {
+    background: linear-gradient(145deg, rgba(20, 16, 8, var(--bg-op, 0.92)), rgba(10, 10, 12, var(--bg-op, 0.92)));
+    border: 2px solid #f59e0b;
+    box-shadow: 0 0 20px rgba(245, 158, 11, 0.45);
+  }
+
   .meta-box { width: 380px; }
   .gift-goal-box { width: 380px; border-color: rgba(251, 191, 36, 0.65); }
   .top { display: flex; justify-content: space-between; align-items: center; font-weight: bold; font-size: 16px; margin-bottom: 8px; gap: 8px; }
-  .bar-bg { width: 100%; height: 18px; background: #0f172a; border-radius: 999px; overflow: hidden; border: 1px solid #334155; }
+  .bar-bg { width: 100%; height: 18px; background: rgba(0,0,0,0.55); border-radius: 999px; overflow: hidden; border: 1px solid rgba(255,255,255,0.2); }
   .bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #f43f5e, #fbbf24); transition: width 0.3s ease; }
   .bar-fill-gift { height: 100%; width: 0%; background: linear-gradient(90deg, #f59e0b, #22c55e); transition: width 0.3s ease; }
   .top-box { width: 220px; }
@@ -511,20 +549,105 @@ app.get('/overlay/todo', (req, res) => {
   .row { display: flex; justify-content: space-between; font-size: 13px; padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,0.08); gap: 8px; }
   .row:last-child { border-bottom: none; }
   .row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .info-box { font-size: 15px; line-height: 1.45; white-space: pre-line; border-color: rgba(251, 191, 36, 0.55); }
+  .info-box { font-size: 15px; line-height: 1.45; white-space: pre-line; }
   .last-gift-box { border-color: rgba(244, 63, 94, 0.65); }
   .alert-box {
-    border: 2px solid #38bdf8;
     text-align: center;
     font-size: 20px;
     font-weight: bold;
     padding: 16px 22px;
-    background: rgba(15, 23, 42, 0.94);
   }
   .alert-sub { font-size: 15px; color: #fbbf24; margin-top: 5px; font-weight: normal; }
+
+  /* ====== WIDGET REGALO GRANDE (ESTILO GALAXIA) ====== */
+  #ov_bigGift {
+    width: 420px;
+    text-align: center;
+    align-items: center;
+    justify-content: center;
+    padding: 24px 20px;
+    border-radius: 22px;
+    background: radial-gradient(circle at top, rgba(245, 158, 11, 0.35), rgba(15, 23, 42, 0.94) 65%);
+    border: 2.5px solid #fbbf24;
+    box-shadow: 0 0 40px rgba(251, 191, 36, 0.65), 0 0 80px rgba(244, 63, 94, 0.35);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s ease;
+    overflow: visible;
+  }
+  #ov_bigGift.show-anim {
+    opacity: 1;
+    animation: bigGiftPop 0.6s cubic-bezier(0.18, 1.35, 0.4, 1) forwards;
+  }
+  @keyframes bigGiftPop {
+    0% { transform: scale(0.35) rotate(-4deg); opacity: 0; }
+    70% { transform: scale(1.06) rotate(1deg); opacity: 1; }
+    100% { transform: scale(var(--bg-scale, 1)) rotate(0deg); opacity: 1; }
+  }
+  .big-gift-img-wrap {
+    width: 120px;
+    height: 120px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 auto 10px;
+    position: relative;
+  }
+  .big-gift-img-wrap img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    filter: drop-shadow(0 0 18px rgba(251, 191, 36, 0.85));
+    animation: floatGift 2.2s ease-in-out infinite;
+  }
+  .big-gift-emoji {
+    font-size: 84px;
+    filter: drop-shadow(0 0 18px rgba(251, 191, 36, 0.85));
+    animation: floatGift 2.2s ease-in-out infinite;
+  }
+  @keyframes floatGift {
+    0%, 100% { transform: translateY(0) scale(1); }
+    50% { transform: translateY(-8px) scale(1.08); }
+  }
+  .big-gift-thanks {
+    font-size: 26px;
+    font-weight: 900;
+    color: #fef08a;
+    text-shadow: 0 2px 12px rgba(245, 158, 11, 0.9);
+    margin-bottom: 4px;
+  }
+  .big-gift-name {
+    font-size: 19px;
+    font-weight: 700;
+    color: #fff;
+  }
+  .big-gift-coins {
+    display: inline-block;
+    margin-top: 8px;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: rgba(245, 158, 11, 0.25);
+    border: 1px solid #fbbf24;
+    font-size: 14px;
+    font-weight: bold;
+    color: #fde047;
+  }
+  .confetti-dot {
+    position: fixed;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 999;
+    animation: confettiFall 2.2s ease-out forwards;
+  }
+  @keyframes confettiFall {
+    0% { transform: translateY(-20px) scale(1); opacity: 1; }
+    100% { transform: translateY(90vh) rotate(540deg) scale(0.4); opacity: 0; }
+  }
 </style>
 </head>
-<body>
+<body class="theme-classic">
 <div id="stage">
   <div id="ov_meta" class="item box meta-box">
     <div class="top"><span>❤️ Tap Taps</span><span id="metaTxt">0 / 1,000</span></div>
@@ -551,19 +674,30 @@ app.get('/overlay/todo', (req, res) => {
     <div id="alMain"></div>
     <div id="alSub" class="alert-sub"></div>
   </div>
+  <div id="ov_bigGift" class="item">
+    <div class="big-gift-img-wrap" id="bigGiftMedia">
+      <div class="big-gift-emoji">🎁</div>
+    </div>
+    <div class="big-gift-thanks" id="bigGiftThanks">¡Gracias!</div>
+    <div class="big-gift-name" id="bigGiftName">Envió un regalo</div>
+    <div class="big-gift-coins" id="bigGiftCoins">🪙 0 monedas</div>
+  </div>
 </div>
 <script>
   const socket = io();
   let alertTimer = null;
+  let bigGiftTimer = null;
   let showAlertas = true;
+  let showBigGift = true;
 
   function applyConfig(cfg) {
     if (!cfg) return;
     const op = cfg.bgOpacity !== undefined ? cfg.bgOpacity : 0.85;
     document.documentElement.style.setProperty('--bg-op', op);
+    document.body.className = 'theme-' + (cfg.theme || 'classic');
     document.getElementById('ov_info').textContent = cfg.infoText || '';
 
-    ['meta', 'giftGoal', 'taps', 'donors', 'info', 'alertas', 'lastGift'].forEach(k => {
+    ['meta', 'giftGoal', 'taps', 'donors', 'info', 'alertas', 'bigGift', 'lastGift'].forEach(k => {
       const it = cfg.items?.[k];
       const el = document.getElementById('ov_' + k);
       if (!it || !el) return;
@@ -590,8 +724,11 @@ app.get('/overlay/todo', (req, res) => {
       }
       el.style.top = y + '%';
       el.style.transform = 'scale(' + s + ')';
-
-      if (k === 'alertas') {
+      if (k === 'bigGift') {
+        el.style.setProperty('--bg-scale', s);
+        showBigGift = !!it.show;
+        el.style.display = showBigGift ? 'flex' : 'none';
+      } else if (k === 'alertas') {
         showAlertas = !!it.show;
         el.style.display = showAlertas ? 'flex' : 'none';
       } else {
@@ -622,6 +759,47 @@ app.get('/overlay/todo', (req, res) => {
     alertTimer = setTimeout(() => { el.style.opacity = '0'; }, 4500);
   }
 
+  function lanzarConfeti() {
+    const colores = ['#fbbf24', '#f43f5e', '#38bdf8', '#a855f7', '#22c55e', '#00f2ea'];
+    for (let i = 0; i < 28; i++) {
+      const dot = document.createElement('div');
+      dot.className = 'confetti-dot';
+      dot.style.left = Math.random() * 100 + 'vw';
+      dot.style.top = (Math.random() * 15) + 'vh';
+      dot.style.background = colores[Math.floor(Math.random() * colores.length)];
+      dot.style.animationDuration = (1.6 + Math.random() * 1.2) + 's';
+      document.body.appendChild(dot);
+      setTimeout(() => dot.remove(), 3000);
+    }
+  }
+
+  function showBigGiftAlert(d) {
+    if (!showBigGift) return;
+    const el = document.getElementById('ov_bigGift');
+    const media = document.getElementById('bigGiftMedia');
+    if (d.giftPictureUrl) {
+      media.innerHTML = '<img src="' + d.giftPictureUrl + '" alt="regalo" onerror="this.outerHTML=\'<div class=big-gift-emoji>🎁</div>\'">';
+    } else {
+      media.innerHTML = '<div class="big-gift-emoji">🎁</div>';
+    }
+    const cant = d.repeatCount && d.repeatCount > 1 ? ' x' + d.repeatCount : '';
+    document.getElementById('bigGiftThanks').textContent = '¡Gracias, ' + d.usuario + '!';
+    document.getElementById('bigGiftName').textContent = 'Envió ' + d.regalo + cant;
+    document.getElementById('bigGiftCoins').textContent = '🪙 ' + Number(d.coins || 0).toLocaleString() + ' monedas';
+
+    el.style.display = 'flex';
+    el.classList.remove('show-anim');
+    void el.offsetWidth;
+    el.classList.add('show-anim');
+    lanzarConfeti();
+
+    clearTimeout(bigGiftTimer);
+    bigGiftTimer = setTimeout(() => {
+      el.classList.remove('show-anim');
+      el.style.opacity = '0';
+    }, 5500);
+  }
+
   socket.on('overlayConfig', applyConfig);
   socket.on('stats', d => {
     const g = Math.max(1, d.likeGoal || 1000);
@@ -644,12 +822,19 @@ app.get('/overlay/todo', (req, res) => {
   socket.on('follow', d => showAlert('🔔 ¡Nuevo seguidor!', d.usuario));
   socket.on('share', d => showAlert('📲 ¡Gracias por compartir!', d.usuario));
   socket.on('gift', d => {
-    showAlert('🎁 ' + d.usuario, 'Envió ' + d.regalo);
     document.getElementById('lastGiftTxt').innerHTML = '<b>' + d.usuario + '</b><br>' + d.regalo;
+    showBigGiftAlert(d);
   });
   socket.on('firstTap', d => showAlert('❤️ ¡Primeros Tap Taps!', 'Gracias, ' + d.usuario));
   socket.on('autoReply', d => showAlert('💬 ' + d.usuario, d.texto));
   socket.on('testAlert', () => showAlert('🔔 ¡Alerta de prueba!', 'Así se verá tu aviso en el Live'));
+  socket.on('testBigGift', () => showBigGiftAlert({
+    usuario: 'EspectadorVIP',
+    regalo: 'Galaxia',
+    coins: 1000,
+    repeatCount: 1,
+    giftPictureUrl: ''
+  }));
 </script>
 </body>
 </html>`);
@@ -670,6 +855,7 @@ io.on('connection', (socket) => {
     });
 
     socket.on('triggerTestAlert', () => io.emit('testAlert'));
+    socket.on('triggerTestBigGift', () => io.emit('testBigGift'));
     socket.on('triggerAutoReply', (payload) => io.emit('autoReply', payload));
 
     socket.on('setGoal', (g) => {
@@ -794,13 +980,20 @@ io.on('connection', (socket) => {
         connection.on('gift', data => {
             const usuario = data.user?.nickname || data.user?.uniqueId || data.nickname || data.uniqueId || 'Alguien';
             const regalo = data.giftName || data.gift?.name || 'un regalo';
-            const coins = (data.diamondCount || 1) * (data.repeatCount || 1);
+            const repeatCount = Number(data.repeatCount || 1);
+            const coins = Number(data.diamondCount || 1) * repeatCount;
+            const giftPictureUrl =
+                data.giftPictureUrl ||
+                data.gift?.image?.urlList?.[0] ||
+                data.giftDetails?.giftImage?.urlList?.[0] ||
+                '';
+
             totalCoins += coins;
             coinsByUser[usuario] = (coinsByUser[usuario] || 0) + coins;
-            lastGiftData = { usuario, regalo, coins };
+            lastGiftData = { usuario, regalo, coins, giftPictureUrl, repeatCount };
             if (keepCoins) persistGoals();
             emitStats();
-            io.emit('gift', { usuario, regalo, coins });
+            io.emit('gift', { usuario, regalo, coins, giftPictureUrl, repeatCount });
         });
     });
 });
