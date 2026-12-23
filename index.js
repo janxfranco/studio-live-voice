@@ -29,6 +29,7 @@ if (supabase) {
 const SOUNDS_DIR = path.join(__dirname, 'sonidos');
 const SOUNDS_DB = path.join(SOUNDS_DIR, 'config.json');
 const OVERLAY_DB = path.join(__dirname, 'overlay-config.json');
+const GOALS_DB = path.join(__dirname, 'goals-state.json');
 
 if (!fs.existsSync(SOUNDS_DIR)) fs.mkdirSync(SOUNDS_DIR, { recursive: true });
 app.use('/sonidos', express.static(SOUNDS_DIR));
@@ -55,25 +56,56 @@ let overlayConfig = loadJSON(OVERLAY_DB, {
     bgOpacity: 0.85,
     infoText: '🎮 Juego: Por definir\n🔑 Sala: - | Clave: -',
     items: {
-        meta:    { show: true, x: 5,  y: 4,  scale: 1 },
-        taps:    { show: true, x: 5,  y: 15, scale: 1 },
-        donors:  { show: true, x: 55, y: 15, scale: 1 },
-        info:    { show: true, x: 5,  y: 35, scale: 1 },
-        alertas: { show: true, x: 10, y: 50, scale: 1 },
-        lastGift:{ show: true, x: 5,  y: 65, scale: 1 }
+        meta:     { show: true, x: 5,  y: 4,  scale: 1, width: 380, height: 0 },
+        giftGoal: { show: true, x: 5,  y: 11, scale: 1, width: 380, height: 0 },
+        taps:     { show: true, x: 5,  y: 20, scale: 1, width: 220, height: 0 },
+        donors:   { show: true, x: 55, y: 20, scale: 1, width: 220, height: 0 },
+        info:     { show: true, x: 5,  y: 38, scale: 1, width: 320, height: 0 },
+        alertas:  { show: true, x: 10, y: 52, scale: 1, width: 340, height: 0 },
+        lastGift: { show: true, x: 5,  y: 68, scale: 1, width: 260, height: 0 }
     }
 });
 
+let goalsState = loadJSON(GOALS_DB, {
+    likeGoal: 1000,
+    keepLikes: false,
+    totalLikes: 0,
+    giftGoal: 5000,
+    giftGoalTitle: '🎁 Meta de Regalos',
+    keepCoins: true,
+    totalCoins: 0
+});
+
 let connection = null;
-let totalLikes = 0;
-let totalCoins = 0;
-let likeGoal = 1000;
+let totalLikes = Number(goalsState.totalLikes) || 0;
+let totalCoins = Number(goalsState.totalCoins) || 0;
+let likeGoal = Number(goalsState.likeGoal) || 1000;
+let giftGoal = Number(goalsState.giftGoal) || 5000;
+let giftGoalTitle = goalsState.giftGoalTitle || '🎁 Meta de Regalos';
+let keepLikes = Boolean(goalsState.keepLikes);
+let keepCoins = Boolean(goalsState.keepCoins !== false);
+
+let viewerCount = 0;
+let peakViewers = 0;
 let likesByUser = {};
 let coinsByUser = {};
 let firstTappers = new Set();
 let lastGiftData = null;
 let globalVolume = 1.0;
 let likeLogsCount = 0;
+
+function persistGoals() {
+    goalsState = {
+        likeGoal,
+        keepLikes,
+        totalLikes: keepLikes ? totalLikes : 0,
+        giftGoal,
+        giftGoalTitle,
+        keepCoins,
+        totalCoins: keepCoins ? totalCoins : 0
+    };
+    saveJSON(GOALS_DB, goalsState);
+}
 
 function getTop3(obj) {
     return Object.entries(obj)
@@ -87,20 +119,33 @@ function emitStats() {
         totalLikes,
         totalCoins,
         likeGoal,
+        giftGoal,
+        giftGoalTitle,
+        keepLikes,
+        keepCoins,
+        viewerCount,
+        peakViewers,
         topTappers: getTop3(likesByUser),
         topDonors: getTop3(coinsByUser),
         lastGift: lastGiftData
     });
 }
 
-function resetLiveCounters() {
-    totalLikes = 0;
-    totalCoins = 0;
-    likesByUser = {};
-    coinsByUser = {};
-    firstTappers = new Set();
-    lastGiftData = null;
+function resetLiveCounters(forceAll = false) {
+    if (forceAll || !keepLikes) {
+        totalLikes = 0;
+        likesByUser = {};
+        firstTappers = new Set();
+    }
+    if (forceAll || !keepCoins) {
+        totalCoins = 0;
+        coinsByUser = {};
+        lastGiftData = null;
+    }
+    viewerCount = 0;
+    peakViewers = 0;
     likeLogsCount = 0;
+    persistGoals();
     emitStats();
 }
 
@@ -451,21 +496,24 @@ app.get('/overlay/todo', (req, res) => {
     border-radius: 14px;
     padding: 12px 15px;
     box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
   }
-  .meta-box { width: 360px; max-width: 92vw; }
-  .top { display: flex; justify-content: space-between; font-weight: bold; font-size: 16px; margin-bottom: 8px; }
+  .meta-box { width: 380px; }
+  .gift-goal-box { width: 380px; border-color: rgba(251, 191, 36, 0.65); }
+  .top { display: flex; justify-content: space-between; align-items: center; font-weight: bold; font-size: 16px; margin-bottom: 8px; gap: 8px; }
   .bar-bg { width: 100%; height: 18px; background: #0f172a; border-radius: 999px; overflow: hidden; border: 1px solid #334155; }
   .bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #f43f5e, #fbbf24); transition: width 0.3s ease; }
+  .bar-fill-gift { height: 100%; width: 0%; background: linear-gradient(90deg, #f59e0b, #22c55e); transition: width 0.3s ease; }
   .top-box { width: 220px; }
   .title { font-weight: bold; font-size: 14px; color: #fbbf24; margin-bottom: 6px; }
   .row { display: flex; justify-content: space-between; font-size: 13px; padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,0.08); gap: 8px; }
   .row:last-child { border-bottom: none; }
   .row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .info-box { max-width: 380px; font-size: 15px; line-height: 1.45; white-space: pre-line; border-color: rgba(251, 191, 36, 0.55); }
-  .last-gift-box { min-width: 240px; border-color: rgba(244, 63, 94, 0.65); }
+  .info-box { font-size: 15px; line-height: 1.45; white-space: pre-line; border-color: rgba(251, 191, 36, 0.55); }
+  .last-gift-box { border-color: rgba(244, 63, 94, 0.65); }
   .alert-box {
-    min-width: 280px;
-    max-width: 460px;
     border: 2px solid #38bdf8;
     text-align: center;
     font-size: 20px;
@@ -481,6 +529,10 @@ app.get('/overlay/todo', (req, res) => {
   <div id="ov_meta" class="item box meta-box">
     <div class="top"><span>❤️ Tap Taps</span><span id="metaTxt">0 / 1,000</span></div>
     <div class="bar-bg"><div class="bar-fill" id="metaFill"></div></div>
+  </div>
+  <div id="ov_giftGoal" class="item box gift-goal-box">
+    <div class="top"><span id="giftGoalTitleTxt">🎁 Meta de Regalos</span><span id="giftGoalTxt">0 / 5,000</span></div>
+    <div class="bar-bg"><div class="bar-fill-gift" id="giftGoalFill"></div></div>
   </div>
   <div id="ov_taps" class="item box top-box">
     <div class="title">❤️ TOP 3 TAP TAPS</div>
@@ -511,7 +563,7 @@ app.get('/overlay/todo', (req, res) => {
     document.documentElement.style.setProperty('--bg-op', op);
     document.getElementById('ov_info').textContent = cfg.infoText || '';
 
-    ['meta', 'taps', 'donors', 'info', 'alertas', 'lastGift'].forEach(k => {
+    ['meta', 'giftGoal', 'taps', 'donors', 'info', 'alertas', 'lastGift'].forEach(k => {
       const it = cfg.items?.[k];
       const el = document.getElementById('ov_' + k);
       if (!it || !el) return;
@@ -519,6 +571,13 @@ app.get('/overlay/todo', (req, res) => {
       const x = Number(it.x) || 0;
       const y = Number(it.y) || 0;
       const s = Number(it.scale) || 1;
+      const w = Number(it.width) || 0;
+      const h = Number(it.height) || 0;
+
+      if (w > 0) el.style.width = w + 'px';
+      else el.style.width = '';
+      if (h > 0) el.style.height = h + 'px';
+      else el.style.height = '';
 
       if (x >= 70) {
         el.style.left = 'auto';
@@ -534,9 +593,9 @@ app.get('/overlay/todo', (req, res) => {
 
       if (k === 'alertas') {
         showAlertas = !!it.show;
-        el.style.display = showAlertas ? 'block' : 'none';
+        el.style.display = showAlertas ? 'flex' : 'none';
       } else {
-        el.style.display = it.show ? 'block' : 'none';
+        el.style.display = it.show ? 'flex' : 'none';
       }
     });
   }
@@ -557,7 +616,7 @@ app.get('/overlay/todo', (req, res) => {
     const el = document.getElementById('ov_alertas');
     document.getElementById('alMain').textContent = main;
     document.getElementById('alSub').textContent = sub || '';
-    el.style.display = 'block';
+    el.style.display = 'flex';
     el.style.opacity = '1';
     clearTimeout(alertTimer);
     alertTimer = setTimeout(() => { el.style.opacity = '0'; }, 4500);
@@ -569,6 +628,13 @@ app.get('/overlay/todo', (req, res) => {
     const pct = Math.min(100, (d.totalLikes / g) * 100);
     document.getElementById('metaTxt').textContent = d.totalLikes.toLocaleString() + ' / ' + g.toLocaleString();
     document.getElementById('metaFill').style.width = pct + '%';
+
+    const gg = Math.max(1, d.giftGoal || 5000);
+    const gpct = Math.min(100, (d.totalCoins / gg) * 100);
+    document.getElementById('giftGoalTitleTxt').textContent = d.giftGoalTitle || '🎁 Meta de Regalos';
+    document.getElementById('giftGoalTxt').textContent = d.totalCoins.toLocaleString() + ' / ' + gg.toLocaleString();
+    document.getElementById('giftGoalFill').style.width = gpct + '%';
+
     renderList('tapsList', d.topTappers);
     renderList('donorsList', d.topDonors);
     if (d.lastGift) {
@@ -610,18 +676,46 @@ io.on('connection', (socket) => {
         const val = parseInt(g, 10);
         if (val >= 10) {
             likeGoal = val;
+            persistGoals();
             emitStats();
         }
     });
 
-    socket.on('resetStats', () => resetLiveCounters());
+    socket.on('setGiftGoal', (payload) => {
+        if (payload && typeof payload === 'object') {
+            if (payload.goal !== undefined) giftGoal = Math.max(10, parseInt(payload.goal, 10) || 5000);
+            if (payload.title !== undefined) giftGoalTitle = String(payload.title).trim() || '🎁 Meta de Regalos';
+            if (payload.keepCoins !== undefined) keepCoins = Boolean(payload.keepCoins);
+            if (payload.keepLikes !== undefined) keepLikes = Boolean(payload.keepLikes);
+        }
+        persistGoals();
+        emitStats();
+    });
+
+    socket.on('resetLikes', () => {
+        totalLikes = 0;
+        likesByUser = {};
+        firstTappers = new Set();
+        persistGoals();
+        emitStats();
+    });
+
+    socket.on('resetCoins', () => {
+        totalCoins = 0;
+        coinsByUser = {};
+        lastGiftData = null;
+        persistGoals();
+        emitStats();
+    });
+
+    socket.on('resetStats', () => resetLiveCounters(true));
 
     socket.on('conectar', (username) => {
         const cleanUser = username.replace('@', '').trim();
         if (!cleanUser) return;
 
         if (connection) connection.disconnect();
-        resetLiveCounters();
+        resetLiveCounters(false);
 
         connection = new TikTokLiveConnection(cleanUser);
 
@@ -631,6 +725,15 @@ io.on('connection', (socket) => {
         }).catch(err => {
             io.emit('estado', { conectado: false, error: err.message });
             console.error('Error:', err.message);
+        });
+
+        connection.on('roomUser', data => {
+            const count = Number(data?.viewerCount ?? 0);
+            if (count >= 0) {
+                viewerCount = count;
+                if (viewerCount > peakViewers) peakViewers = viewerCount;
+                emitStats();
+            }
         });
 
         connection.on('chat', data => {
@@ -668,13 +771,18 @@ io.on('connection', (socket) => {
             const count = Number(data?.likeCount ?? data?.count ?? 1) || 1;
             const realTotal = Number(data?.totalLikeCount ?? data?.totalLikes ?? 0) || 0;
 
-            if (realTotal > totalLikes) {
-                totalLikes = realTotal;
-            } else {
+            if (keepLikes) {
                 totalLikes += count;
+            } else {
+                if (realTotal > totalLikes) {
+                    totalLikes = realTotal;
+                } else {
+                    totalLikes += count;
+                }
             }
 
             likesByUser[usuario] = (likesByUser[usuario] || 0) + count;
+            if (keepLikes) persistGoals();
             emitStats();
 
             if (!firstTappers.has(usuario)) {
@@ -690,6 +798,7 @@ io.on('connection', (socket) => {
             totalCoins += coins;
             coinsByUser[usuario] = (coinsByUser[usuario] || 0) + coins;
             lastGiftData = { usuario, regalo, coins };
+            if (keepCoins) persistGoals();
             emitStats();
             io.emit('gift', { usuario, regalo, coins });
         });
