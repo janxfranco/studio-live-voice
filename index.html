@@ -389,7 +389,7 @@
           <button class="btn-copy" onclick="copiarUrl('urlTodo', this)">Copiar</button>
         </div>
         <p style="font-size:12px;color:#94a3b8;margin-top:6px;">
-          Recuerda poner el mismo <b>Ancho × Alto</b> en las propiedades de la fuente Navegador.
+          Esta URL es <b>exclusiva de tu cuenta</b>. Recuerda poner el mismo <b>Ancho × Alto</b> en las propiedades de la fuente Navegador.
         </p>
         <div class="btn-row" style="margin-top:8px;margin-bottom:0;">
           <button class="btn-test" onclick="probarAlertaOverlay()">🔔 Probar alerta</button>
@@ -445,9 +445,10 @@
   <div id="blackout" onclick="salirAhorro()">Toca para volver al panel</div>
 
   <script>
-    /* ---------- AUTENTICACIÓN Y NUBE (SUPABASE) ---------- */
+    /* ---------- AUTENTICACIÓN Y SALA MULTI-USUARIO ---------- */
     let authMode = 'login';
     let globalVol = 1.0;
+    let currentRoomId = null;
 
     function getToken() { return localStorage.getItem('slv_token') || ''; }
 
@@ -478,10 +479,18 @@
       el.className = 'auth-msg ' + (cls || '');
     }
 
+    function unirseASala(roomId) {
+      if (!roomId) return;
+      currentRoomId = roomId;
+      socket.emit('joinRoom', roomId);
+      document.getElementById('urlTodo').value = `${window.location.origin}/overlay/todo?id=${encodeURIComponent(roomId)}`;
+    }
+
     function mostrarApp(user) {
       document.getElementById('authScreen').style.display = 'none';
       document.getElementById('appContainer').style.display = 'block';
       document.getElementById('userEmailLabel').textContent = user?.email || 'Usuario';
+      if (user?.id) unirseASala(user.id);
       cargarDesdeNube();
       cargarAdmins();
     }
@@ -526,6 +535,7 @@
 
     function cerrarSesion() {
       localStorage.removeItem('slv_token');
+      currentRoomId = null;
       mostrarLogin();
       setAuthMsg('Sesión cerrada.', 'ok');
     }
@@ -722,7 +732,8 @@
         });
         const data = await res.json();
         if (!res.ok) return setAdminMsg(data.error || 'Código inválido', 'err');
-        setAdminMsg('✅ ¡Permisos de Admin activados!', 'ok');
+        if (data.owner_id) unirseASala(data.owner_id);
+        setAdminMsg('✅ ¡Conectado a la sala del dueño como Admin!', 'ok');
       } catch (e) { setAdminMsg('Error de conexión', 'err'); }
     }
 
@@ -742,6 +753,10 @@
 
     /* ---------- BOT Y OVERLAYS ---------- */
     const socket = io();
+    socket.on('connect', () => {
+      if (currentRoomId) socket.emit('joinRoom', currentRoomId);
+    });
+
     let pausado = false;
     let cola = [];
     let hablando = false;
@@ -865,18 +880,10 @@
         if (get(`tv_${id}`) !== null) document.getElementById(id).checked = get(`tv_${id}`) === 'true';
       });
       document.getElementById('lblAlertVol').textContent = `${Math.round(parseFloat(document.getElementById('rngAlertVol').value) * 100)}%`;
-      document.getElementById('urlTodo').value = `${window.location.origin}/overlay/todo`;
       actualizarEstadoTexto(`Desconectado · Usuario: ${document.getElementById('username').value.trim() || '-'}`);
       actualizarAudio();
       renderRules();
       renderSoundsManager();
-      socket.emit('setGoal', document.getElementById('likeGoal').value);
-      socket.emit('setGiftGoal', {
-        goal: parseInt(document.getElementById('giftGoal').value, 10) || 5000,
-        title: document.getElementById('giftGoalTitle').value.trim() || '🎁 Meta de Regalos',
-        keepLikes: document.getElementById('chkKeepLikes').checked,
-        keepCoins: document.getElementById('chkKeepCoins').checked
-      });
     }
 
     function guardarAjustes() {
@@ -1402,6 +1409,7 @@
     function conectar() {
       const u = document.getElementById('username').value.trim();
       if (!u) { cambiarTab('settings'); document.getElementById('username').focus(); return; }
+      if (!currentRoomId) { alert('Debes iniciar sesión primero.'); return; }
       guardarAjustes();
       actualizarEstadoTexto(`Conectando a @${u}...`);
       sonarBase(520, 0.2);
