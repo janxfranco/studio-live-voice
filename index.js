@@ -30,8 +30,6 @@ if (supabase) {
 
 const SOUNDS_DIR = path.join(__dirname, 'sonidos');
 const SOUNDS_DB = path.join(SOUNDS_DIR, 'config.json');
-const OVERLAY_DB = path.join(SOUNDS_DIR, '..', 'overlay-config.json');
-const GOALS_DB = path.join(SOUNDS_DIR, '..', 'goals-state.json');
 
 if (!fs.existsSync(SOUNDS_DIR)) fs.mkdirSync(SOUNDS_DIR, { recursive: true });
 app.use('/sonidos', express.static(SOUNDS_DIR));
@@ -52,63 +50,55 @@ function saveJSON(file, data) {
 }
 
 let soundsConfig = loadJSON(SOUNDS_DB, { follow: [], share: [], gift: [] });
-let overlayConfig = loadJSON(OVERLAY_DB, {
-    width: 1080,
-    height: 1920,
-    bgOpacity: 0.85,
-    theme: 'classic',
-    infoText: '🎮 Juego: Por definir\n🔑 Sala: - | Clave: -',
-    items: {
-        meta:     { show: true, x: 5,  y: 4,  scale: 1, width: 380, height: 0 },
-        giftGoal: { show: true, x: 5,  y: 11, scale: 1, width: 380, height: 0 },
-        taps:     { show: true, x: 5,  y: 20, scale: 1, width: 220, height: 0 },
-        donors:   { show: true, x: 55, y: 20, scale: 1, width: 220, height: 0 },
-        info:     { show: true, x: 5,  y: 38, scale: 1, width: 320, height: 0 },
-        alertas:  { show: true, x: 10, y: 52, scale: 1, width: 340, height: 0 },
-        bigGift:  { show: true, x: 5,  y: 30, scale: 1, width: 420, height: 0 },
-        lastGift: { show: true, x: 5,  y: 68, scale: 1, width: 260, height: 0 }
-    }
-});
 
-let goalsState = loadJSON(GOALS_DB, {
-    likeGoal: 1000,
-    keepLikes: false,
-    totalLikes: 0,
-    giftGoal: 5000,
-    giftGoalTitle: '🎁 Meta de Regalos',
-    keepCoins: true,
-    totalCoins: 0
-});
-
-let connection = null;
-let totalLikes = Number(goalsState.totalLikes) || 0;
-let totalCoins = Number(goalsState.totalCoins) || 0;
-let likeGoal = Number(goalsState.likeGoal) || 1000;
-let giftGoal = Number(goalsState.giftGoal) || 5000;
-let giftGoalTitle = goalsState.giftGoalTitle || '🎁 Meta de Regalos';
-let keepLikes = Boolean(goalsState.keepLikes);
-let keepCoins = Boolean(goalsState.keepCoins !== false);
-
-let viewerCount = 0;
-let peakViewers = 0;
-let likesByUser = {};
-let coinsByUser = {};
-let firstTappers = new Set();
-let lastGiftData = null;
-let globalVolume = 1.0;
-let likeLogsCount = 0;
-
-function persistGoals() {
-    goalsState = {
-        likeGoal,
-        keepLikes,
-        totalLikes: keepLikes ? totalLikes : 0,
-        giftGoal,
-        giftGoalTitle,
-        keepCoins,
-        totalCoins: keepCoins ? totalCoins : 0
+function getDefaultOverlayConfig() {
+    return {
+        width: 1080,
+        height: 1920,
+        bgOpacity: 0.85,
+        theme: 'classic',
+        infoText: '🎮 Juego: Por definir\n🔑 Sala: - | Clave: -',
+        items: {
+            meta:     { show: true, x: 5,  y: 4,  scale: 1, width: 380, height: 0 },
+            giftGoal: { show: true, x: 5,  y: 11, scale: 1, width: 380, height: 0 },
+            taps:     { show: true, x: 5,  y: 20, scale: 1, width: 220, height: 0 },
+            donors:   { show: true, x: 55, y: 20, scale: 1, width: 220, height: 0 },
+            info:     { show: true, x: 5,  y: 38, scale: 1, width: 320, height: 0 },
+            alertas:  { show: true, x: 10, y: 52, scale: 1, width: 340, height: 0 },
+            bigGift:  { show: true, x: 5,  y: 30, scale: 1, width: 420, height: 0 },
+            lastGift: { show: true, x: 5,  y: 68, scale: 1, width: 260, height: 0 }
+        }
     };
-    saveJSON(GOALS_DB, goalsState);
+}
+
+// ==================== SALAS AISLADAS POR USUARIO (MULTI-TENANT) ====================
+const rooms = new Map();
+
+function getRoom(roomId) {
+    const id = String(roomId || '').trim();
+    if (!id) return null;
+    if (!rooms.has(id)) {
+        rooms.set(id, {
+            roomId: id,
+            connection: null,
+            overlayConfig: getDefaultOverlayConfig(),
+            totalLikes: 0,
+            totalCoins: 0,
+            likeGoal: 1000,
+            giftGoal: 5000,
+            giftGoalTitle: '🎁 Meta de Regalos',
+            keepLikes: false,
+            keepCoins: true,
+            viewerCount: 0,
+            peakViewers: 0,
+            likesByUser: {},
+            coinsByUser: {},
+            firstTappers: new Set(),
+            lastGiftData: null,
+            globalVolume: 1.0
+        });
+    }
+    return rooms.get(id);
 }
 
 function getTop3(obj) {
@@ -118,39 +108,41 @@ function getTop3(obj) {
         .map(([user, total]) => ({ user, total }));
 }
 
-function emitStats() {
-    io.emit('stats', {
-        totalLikes,
-        totalCoins,
-        likeGoal,
-        giftGoal,
-        giftGoalTitle,
-        keepLikes,
-        keepCoins,
-        viewerCount,
-        peakViewers,
-        topTappers: getTop3(likesByUser),
-        topDonors: getTop3(coinsByUser),
-        lastGift: lastGiftData
+function emitStats(roomId) {
+    const room = getRoom(roomId);
+    if (!room) return;
+    io.to(roomId).emit('stats', {
+        totalLikes: room.totalLikes,
+        totalCoins: room.totalCoins,
+        likeGoal: room.likeGoal,
+        giftGoal: room.giftGoal,
+        giftGoalTitle: room.giftGoalTitle,
+        keepLikes: room.keepLikes,
+        keepCoins: room.keepCoins,
+        viewerCount: room.viewerCount,
+        peakViewers: room.peakViewers,
+        topTappers: getTop3(room.likesByUser),
+        topDonors: getTop3(room.coinsByUser),
+        lastGift: room.lastGiftData
     });
 }
 
-function resetLiveCounters(forceAll = false) {
-    if (forceAll || !keepLikes) {
-        totalLikes = 0;
-        likesByUser = {};
-        firstTappers = new Set();
+function resetLiveCounters(roomId, forceAll = false) {
+    const room = getRoom(roomId);
+    if (!room) return;
+    if (forceAll || !room.keepLikes) {
+        room.totalLikes = 0;
+        room.likesByUser = {};
+        room.firstTappers = new Set();
     }
-    if (forceAll || !keepCoins) {
-        totalCoins = 0;
-        coinsByUser = {};
-        lastGiftData = null;
+    if (forceAll || !room.keepCoins) {
+        room.totalCoins = 0;
+        room.coinsByUser = {};
+        room.lastGiftData = null;
     }
-    viewerCount = 0;
-    peakViewers = 0;
-    likeLogsCount = 0;
-    persistGoals();
-    emitStats();
+    room.viewerCount = 0;
+    room.peakViewers = 0;
+    emitStats(roomId);
 }
 
 async function getAuthUser(req) {
@@ -230,6 +222,7 @@ app.get('/api/config', async (req, res) => {
     const user = await getAuthUser(req);
     if (!user) return res.status(401).json({ error: 'No autenticado' });
 
+    const room = getRoom(user.id);
     try {
         const { data, error } = await supabase
             .from('bot_configs')
@@ -240,17 +233,17 @@ app.get('/api/config', async (req, res) => {
         if (error) return res.status(500).json({ error: error.message });
 
         if (data?.overlay_config && data.overlay_config.items) {
-            overlayConfig = data.overlay_config;
+            room.overlayConfig = data.overlay_config;
         }
         if (data?.global_volume !== undefined && data.global_volume !== null) {
-            globalVolume = Number(data.global_volume);
+            room.globalVolume = Number(data.global_volume);
         }
 
         res.json({
             ok: true,
             settings: data?.settings || {},
-            overlay_config: data?.overlay_config || overlayConfig,
-            global_volume: globalVolume
+            overlay_config: data?.overlay_config || room.overlayConfig,
+            global_volume: room.globalVolume
         });
     } catch (err) {
         res.status(500).json({ error: err.message });
@@ -261,6 +254,7 @@ app.post('/api/config', async (req, res) => {
     const user = await getAuthUser(req);
     if (!user) return res.status(401).json({ error: 'No autenticado' });
 
+    const room = getRoom(user.id);
     const { settings, overlay_config, global_volume } = req.body || {};
     const payload = {
         owner_id: user.id,
@@ -269,15 +263,14 @@ app.post('/api/config', async (req, res) => {
     if (settings !== undefined) payload.settings = settings;
     if (overlay_config !== undefined) {
         payload.overlay_config = overlay_config;
-        overlayConfig = overlay_config;
-        saveJSON(OVERLAY_DB, overlayConfig);
-        io.emit('overlayConfig', overlayConfig);
+        room.overlayConfig = overlay_config;
+        io.to(user.id).emit('overlayConfig', room.overlayConfig);
     }
     if (global_volume !== undefined) {
         const v = Math.max(0, Math.min(2, Number(global_volume)));
         payload.global_volume = v;
-        globalVolume = v;
-        io.emit('globalVolume', globalVolume);
+        room.globalVolume = v;
+        io.to(user.id).emit('globalVolume', room.globalVolume);
     }
 
     try {
@@ -285,7 +278,7 @@ app.post('/api/config', async (req, res) => {
             .from('bot_configs')
             .upsert(payload, { onConflict: 'owner_id' });
         if (error) return res.status(500).json({ error: error.message });
-        res.json({ ok: true, global_volume: globalVolume });
+        res.json({ ok: true, global_volume: room.globalVolume });
     } catch (err) {
         res.status(500).json({ error: err.message });
     }
@@ -295,9 +288,10 @@ app.post('/api/volume/global', async (req, res) => {
     const user = await getAuthUser(req);
     if (!user) return res.status(401).json({ error: 'No autenticado' });
 
+    const room = getRoom(user.id);
     const v = Math.max(0, Math.min(2, Number(req.body?.volume ?? 1)));
-    globalVolume = v;
-    io.emit('globalVolume', globalVolume);
+    room.globalVolume = v;
+    io.to(user.id).emit('globalVolume', room.globalVolume);
 
     try {
         await supabase
@@ -305,7 +299,7 @@ app.post('/api/volume/global', async (req, res) => {
             .upsert({ owner_id: user.id, global_volume: v, updated_at: new Date().toISOString() }, { onConflict: 'owner_id' });
     } catch (e) {}
 
-    res.json({ ok: true, global_volume: globalVolume });
+    res.json({ ok: true, global_volume: room.globalVolume });
 });
 
 // ==================== API SISTEMA DE ADMIN (bot_admins) ====================
@@ -480,8 +474,9 @@ app.get('/tts', async (req, res) => {
     }
 });
 
-// OVERLAY UNIFICADO (1 sola URL transparente para OBS / Live Studio / PRISM)
+// OVERLAY UNIFICADO (URL única por usuario con ?id=USER_ID)
 app.get('/overlay/todo', (req, res) => {
+    const roomId = String(req.query.id || '').trim();
     res.send(`<!DOCTYPE html>
 <html lang="es">
 <head>
@@ -506,20 +501,17 @@ app.get('/overlay/todo', (req, res) => {
   }
 
   /* ====== 5 TEMAS PERSONALIZABLES ====== */
-  /* 1. Clásico Oscuro */
   body.theme-classic .box {
     background: rgba(15, 23, 42, var(--bg-op, 0.85));
     border: 1.5px solid rgba(56, 189, 248, 0.55);
     box-shadow: 0 8px 24px rgba(0,0,0,0.4);
   }
-  /* 2. Gamer Neón */
   body.theme-neon .box {
     background: rgba(9, 9, 18, var(--bg-op, 0.88));
     border: 2px solid #a855f7;
     box-shadow: 0 0 18px rgba(168, 85, 247, 0.65), inset 0 0 12px rgba(56, 189, 248, 0.25);
     text-shadow: 0 0 8px rgba(56, 189, 248, 0.6);
   }
-  /* 3. Minimalista (Sin cajita / Transparente) */
   body.theme-minimal .box {
     background: transparent !important;
     border: none !important;
@@ -527,13 +519,11 @@ app.get('/overlay/todo', (req, res) => {
     text-shadow: 2px 2px 6px rgba(0,0,0,0.95), -1px -1px 4px rgba(0,0,0,0.9);
     padding: 6px 8px;
   }
-  /* 4. TikTok Cyber (Rosa y Cian) */
   body.theme-tiktok .box {
     background: linear-gradient(135deg, rgba(15, 10, 24, var(--bg-op, 0.9)), rgba(24, 8, 22, var(--bg-op, 0.9)));
     border: 2px solid #00f2ea;
     box-shadow: -3px -3px 14px rgba(0, 242, 234, 0.4), 3px 3px 14px rgba(255, 0, 80, 0.45);
   }
-  /* 5. Dorado VIP */
   body.theme-gold .box {
     background: linear-gradient(145deg, rgba(20, 16, 8, var(--bg-op, 0.92)), rgba(10, 10, 12, var(--bg-op, 0.92)));
     border: 2px solid #f59e0b;
@@ -561,7 +551,6 @@ app.get('/overlay/todo', (req, res) => {
   }
   .alert-sub { font-size: 15px; color: #fbbf24; margin-top: 5px; font-weight: normal; }
 
-  /* ====== WIDGET REGALO GRANDE (ESTILO GALAXIA) ====== */
   #ov_bigGift {
     width: 420px;
     text-align: center;
@@ -686,7 +675,12 @@ app.get('/overlay/todo', (req, res) => {
   </div>
 </div>
 <script>
+  const ROOM_ID = ${JSON.stringify(roomId)};
   const socket = io();
+  socket.on('connect', () => {
+    if (ROOM_ID) socket.emit('joinRoom', ROOM_ID);
+  });
+
   let alertTimer = null;
   let bigGiftTimer = null;
   let showAlertas = true;
@@ -850,93 +844,130 @@ app.get('/overlay/todo', (req, res) => {
 });
 
 io.on('connection', (socket) => {
-    console.log('📱 Pantalla conectada');
-    emitStats();
-    socket.emit('overlayConfig', overlayConfig);
-    socket.emit('soundsUpdated', soundsConfig);
-    socket.emit('globalVolume', globalVolume);
+    console.log('📱 Pantalla conectada:', socket.id);
 
-    socket.on('saveOverlayConfig', (cfg) => {
-        if (!cfg || !cfg.items) return;
-        overlayConfig = cfg;
-        saveJSON(OVERLAY_DB, overlayConfig);
-        io.emit('overlayConfig', overlayConfig);
+    socket.on('joinRoom', (roomId) => {
+        const cleanRoomId = String(roomId || '').trim();
+        if (!cleanRoomId) return;
+
+        if (socket.data.roomId) {
+            socket.leave(socket.data.roomId);
+        }
+        socket.data.roomId = cleanRoomId;
+        socket.join(cleanRoomId);
+
+        const room = getRoom(cleanRoomId);
+        emitStats(cleanRoomId);
+        socket.emit('overlayConfig', room.overlayConfig);
+        socket.emit('soundsUpdated', soundsConfig);
+        socket.emit('globalVolume', room.globalVolume);
     });
 
-    socket.on('triggerTestAlert', () => io.emit('testAlert'));
-    socket.on('triggerTestBigGift', () => io.emit('testBigGift'));
-    socket.on('triggerAutoReply', (payload) => io.emit('autoReply', payload));
+    socket.on('saveOverlayConfig', (cfg) => {
+        const roomId = socket.data.roomId;
+        if (!roomId || !cfg || !cfg.items) return;
+        const room = getRoom(roomId);
+        room.overlayConfig = cfg;
+        io.to(roomId).emit('overlayConfig', room.overlayConfig);
+    });
+
+    socket.on('triggerTestAlert', () => {
+        if (socket.data.roomId) io.to(socket.data.roomId).emit('testAlert');
+    });
+
+    socket.on('triggerTestBigGift', () => {
+        if (socket.data.roomId) io.to(socket.data.roomId).emit('testBigGift');
+    });
+
+    socket.on('triggerAutoReply', (payload) => {
+        if (socket.data.roomId) io.to(socket.data.roomId).emit('autoReply', payload);
+    });
 
     socket.on('setGoal', (g) => {
+        const roomId = socket.data.roomId;
+        if (!roomId) return;
+        const room = getRoom(roomId);
         const val = parseInt(g, 10);
         if (val >= 10) {
-            likeGoal = val;
-            persistGoals();
-            emitStats();
+            room.likeGoal = val;
+            emitStats(roomId);
         }
     });
 
     socket.on('setGiftGoal', (payload) => {
+        const roomId = socket.data.roomId;
+        if (!roomId) return;
+        const room = getRoom(roomId);
         if (payload && typeof payload === 'object') {
-            if (payload.goal !== undefined) giftGoal = Math.max(10, parseInt(payload.goal, 10) || 5000);
-            if (payload.title !== undefined) giftGoalTitle = String(payload.title).trim() || '🎁 Meta de Regalos';
-            if (payload.keepCoins !== undefined) keepCoins = Boolean(payload.keepCoins);
-            if (payload.keepLikes !== undefined) keepLikes = Boolean(payload.keepLikes);
+            if (payload.goal !== undefined) room.giftGoal = Math.max(10, parseInt(payload.goal, 10) || 5000);
+            if (payload.title !== undefined) room.giftGoalTitle = String(payload.title).trim() || '🎁 Meta de Regalos';
+            if (payload.keepCoins !== undefined) room.keepCoins = Boolean(payload.keepCoins);
+            if (payload.keepLikes !== undefined) room.keepLikes = Boolean(payload.keepLikes);
         }
-        persistGoals();
-        emitStats();
+        emitStats(roomId);
     });
 
     socket.on('resetLikes', () => {
-        totalLikes = 0;
-        likesByUser = {};
-        firstTappers = new Set();
-        persistGoals();
-        emitStats();
+        const roomId = socket.data.roomId;
+        if (!roomId) return;
+        const room = getRoom(roomId);
+        room.totalLikes = 0;
+        room.likesByUser = {};
+        room.firstTappers = new Set();
+        emitStats(roomId);
     });
 
     socket.on('resetCoins', () => {
-        totalCoins = 0;
-        coinsByUser = {};
-        lastGiftData = null;
-        persistGoals();
-        emitStats();
+        const roomId = socket.data.roomId;
+        if (!roomId) return;
+        const room = getRoom(roomId);
+        room.totalCoins = 0;
+        room.coinsByUser = {};
+        room.lastGiftData = null;
+        emitStats(roomId);
     });
 
-    socket.on('resetStats', () => resetLiveCounters(true));
+    socket.on('resetStats', () => {
+        if (socket.data.roomId) resetLiveCounters(socket.data.roomId, true);
+    });
 
     socket.on('conectar', (username) => {
-        const cleanUser = username.replace('@', '').trim();
+        const roomId = socket.data.roomId;
+        if (!roomId) {
+            socket.emit('estado', { conectado: false, error: 'Inicia sesión primero' });
+            return;
+        }
+        const cleanUser = String(username || '').replace('@', '').trim();
         if (!cleanUser) return;
 
-        if (connection) connection.disconnect();
-        resetLiveCounters(false);
+        const room = getRoom(roomId);
+        if (room.connection) {
+            try { room.connection.disconnect(); } catch (e) {}
+            room.connection = null;
+        }
+        resetLiveCounters(roomId, false);
 
-        connection = new TikTokLiveConnection(cleanUser, {
+        const conn = new TikTokLiveConnection(cleanUser, {
             processInitialData: true,
             enableExtendedGiftInfo: false
         });
+        room.connection = conn;
 
-        connection.connect().then((state) => {
-            io.emit('estado', { conectado: true, usuario: cleanUser });
-            console.log(`¡Conectado al Live de @${cleanUser}!`);
+        conn.connect().then((state) => {
+            io.to(roomId).emit('estado', { conectado: true, usuario: cleanUser });
+            console.log(`[${roomId}] ¡Conectado al Live de @${cleanUser}!`);
             const initialViewers = Number(state?.roomInfo?.user_count ?? state?.roomInfo?.viewerCount ?? 0);
             if (initialViewers > 0) {
-                viewerCount = initialViewers;
-                if (viewerCount > peakViewers) peakViewers = viewerCount;
-                emitStats();
+                room.viewerCount = initialViewers;
+                if (room.viewerCount > room.peakViewers) room.peakViewers = room.viewerCount;
+                emitStats(roomId);
             }
         }).catch(err => {
-            io.emit('estado', { conectado: false, error: err.message });
-            console.error('Error:', err.message);
+            io.to(roomId).emit('estado', { conectado: false, error: err.message });
+            console.error(`[${roomId}] Error:`, err.message);
         });
 
-        let roomLogsCount = 0;
-        connection.on('roomUser', data => {
-            if (roomLogsCount < 3) {
-                roomLogsCount++;
-                console.log('ROOM USER RAW:', JSON.stringify(data));
-            }
+        conn.on('roomUser', data => {
             const count = Number(
                 data?.viewerCount ??
                 data?.total ??
@@ -946,68 +977,57 @@ io.on('connection', (socket) => {
                 0
             );
             if (!isNaN(count) && count >= 0) {
-                viewerCount = count;
-                if (viewerCount > peakViewers) peakViewers = viewerCount;
-                emitStats();
+                room.viewerCount = count;
+                if (room.viewerCount > room.peakViewers) room.peakViewers = room.viewerCount;
+                emitStats(roomId);
             }
         });
 
-        connection.on('chat', data => {
+        conn.on('chat', data => {
             const usuario = data.user?.nickname || data.user?.uniqueId || data.nickname || data.uniqueId || 'Alguien';
             const mensaje = data.comment || data.content || '';
             const followRole = data.followRole ?? data.user?.followRole ?? data.user?.followInfo?.followStatus ?? 0;
             const esSeguidor = Boolean(followRole >= 1 || data.isFollower);
             const esMod = Boolean(data.isModerator || data.user?.isModerator);
             const esSub = Boolean(data.isSubscriber || data.user?.isSubscriber);
-            io.emit('chat', { usuario, mensaje, esSeguidor, esMod, esSub });
+            io.to(roomId).emit('chat', { usuario, mensaje, esSeguidor, esMod, esSub });
         });
 
-        connection.on('follow', data => {
+        conn.on('follow', data => {
             const usuario = data.user?.nickname || data.user?.uniqueId || data.nickname || data.uniqueId || 'Alguien';
-            io.emit('follow', { usuario });
+            io.to(roomId).emit('follow', { usuario });
         });
 
-        connection.on('share', data => {
+        conn.on('share', data => {
             const usuario = data.user?.nickname || data.user?.uniqueId || data.nickname || data.uniqueId || 'Alguien';
-            io.emit('share', { usuario });
+            io.to(roomId).emit('share', { usuario });
         });
 
-        connection.on('like', data => {
-            if (likeLogsCount < 5) {
-                likeLogsCount++;
-                console.log('LIKE RAW:', JSON.stringify({
-                    likeCount: data?.likeCount,
-                    totalLikeCount: data?.totalLikeCount,
-                    totalLikes: data?.totalLikes,
-                    keys: Object.keys(data || {})
-                }));
-            }
-
+        conn.on('like', data => {
             const usuario = data?.user?.nickname || data?.user?.uniqueId || data?.nickname || data?.uniqueId || 'Usuario';
             const count = Number(data?.likeCount ?? data?.count ?? 1) || 1;
             const realTotal = Number(data?.totalLikeCount ?? data?.totalLikes ?? 0) || 0;
 
-            if (keepLikes) {
-                totalLikes += count;
+            if (room.keepLikes) {
+                room.totalLikes += count;
             } else {
-                if (realTotal > totalLikes) {
-                    totalLikes = realTotal;
+                if (realTotal > room.totalLikes) {
+                    room.totalLikes = realTotal;
                 } else {
-                    totalLikes += count;
+                    room.totalLikes += count;
                 }
             }
 
-            likesByUser[usuario] = (likesByUser[usuario] || 0) + count;
-            if (keepLikes) persistGoals();
-            emitStats();
+            room.likesByUser[usuario] = (room.likesByUser[usuario] || 0) + count;
+            emitStats(roomId);
 
-            if (!firstTappers.has(usuario)) {
-                firstTappers.add(usuario);
-                io.emit('firstTap', { usuario });
+            if (!room.firstTappers.has(usuario)) {
+                room.firstTappers.add(usuario);
+                io.to(roomId).emit('firstTap', { usuario });
             }
         });
 
-        connection.on('gift', data => {
+        conn.on('gift', data => {
             const usuario = data.user?.nickname || data.user?.uniqueId || data.nickname || data.uniqueId || 'Alguien';
             const regalo = data.giftName || data.gift?.name || 'un regalo';
             const repeatCount = Number(data.repeatCount || 1);
@@ -1018,17 +1038,16 @@ io.on('connection', (socket) => {
                 data.giftDetails?.giftImage?.urlList?.[0] ||
                 '';
 
-            totalCoins += coins;
-            coinsByUser[usuario] = (coinsByUser[usuario] || 0) + coins;
-            lastGiftData = { usuario, regalo, coins, giftPictureUrl, repeatCount };
-            if (keepCoins) persistGoals();
-            emitStats();
-            io.emit('gift', { usuario, regalo, coins, giftPictureUrl, repeatCount });
+            room.totalCoins += coins;
+            room.coinsByUser[usuario] = (room.coinsByUser[usuario] || 0) + coins;
+            room.lastGiftData = { usuario, regalo, coins, giftPictureUrl, repeatCount };
+            emitStats(roomId);
+            io.to(roomId).emit('gift', { usuario, regalo, coins, giftPictureUrl, repeatCount });
         });
     });
 });
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, '0.0.0.0', () => {
-    console.log(`✅ Servidor Studio Live Voice listo en http://localhost:${PORT}`);
+    console.log(`✅ Servidor Studio Live Voice multi-usuario listo en http://localhost:${PORT}`);
 });
