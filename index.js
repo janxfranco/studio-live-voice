@@ -18,6 +18,9 @@ app.use(express.json({ limit: '15mb' }));
 // Conexión a Supabase usando las variables de entorno en Railway/Render
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY;
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.0-flash';
+
 const supabase = (SUPABASE_URL && SUPABASE_ANON_KEY)
     ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
     : null;
@@ -26,6 +29,12 @@ if (supabase) {
     console.log('✅ Supabase conectado correctamente');
 } else {
     console.warn('⚠️ Faltan SUPABASE_URL o SUPABASE_ANON_KEY en las variables de entorno');
+}
+
+if (GEMINI_API_KEY) {
+    console.log('✅ IA Gemini configurada correctamente');
+} else {
+    console.warn('ℹ️ GEMINI_API_KEY no definida (la IA usará respaldo básico hasta que agregues la clave)');
 }
 
 const SOUNDS_DIR = path.join(__dirname, 'sonidos');
@@ -71,6 +80,42 @@ function getDefaultOverlayConfig() {
     };
 }
 
+function getDefaultAiConfig() {
+    return {
+        enabled: false,
+        autoReplyEnabled: true,
+        donorGreetEnabled: true,
+        cooldownSec: 15,
+        context: 'Responde en español, tono cálido y amigable, en máximo 18 palabras.'
+    };
+}
+
+// ==================== LLAMADA LIGERA A GEMINI (0 RAM EXTRA) ====================
+async function askGemini(promptText) {
+    if (!GEMINI_API_KEY) return null;
+    try {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
+        const response = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                contents: [{ parts: [{ text: promptText }] }],
+                generationConfig: {
+                    temperature: 0.7,
+                    maxOutputTokens: 80
+                }
+            })
+        });
+        if (!response.ok) return null;
+        const data = await response.json();
+        const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        return text.replace(/\n+/g, ' ').trim() || null;
+    } catch (e) {
+        console.error('Error llamando a Gemini:', e.message);
+        return null;
+    }
+}
+
 // ==================== SALAS AISLADAS POR USUARIO (MULTI-TENANT) ====================
 const rooms = new Map();
 
@@ -82,6 +127,11 @@ function getRoom(roomId) {
             roomId: id,
             connection: null,
             overlayConfig: getDefaultOverlayConfig(),
+            aiConfig: getDefaultAiConfig(),
+            knownDonors: {}, // historial ligero de donadores { usuario: monedas }
+            greetedDonors: new Set(), // evita saludar 2 veces al mismo donador en un Live
+            lastAiReplyAt: 0,
+            lastAiGreetAt: 0,
             totalLikes: 0,
             totalCoins: 0,
             likeGoal: 1000,
@@ -91,6 +141,7 @@ function getRoom(roomId) {
             keepCoins: true,
             viewerCount: 0,
             peakViewers: 0,
+            totalViewersSet: new Set(), // espectadores únicos del streaming
             likesByUser: {},
             coinsByUser: {},
             firstTappers: new Set(),
@@ -121,6 +172,7 @@ function emitStats(roomId) {
         keepCoins: room.keepCoins,
         viewerCount: room.viewerCount,
         peakViewers: room.peakViewers,
+        totalViewers: room.totalViewersSet.size,
         topTappers: getTop3(room.likesByUser),
         topDonors: getTop3(room.coinsByUser),
         lastGift: room.lastGiftData
@@ -142,6 +194,8 @@ function resetLiveCounters(roomId, forceAll = false) {
     }
     room.viewerCount = 0;
     room.peakViewers = 0;
+    room.totalViewersSet = new Set();
+    room.greetedDonors = new Set();
     emitStats(roomId);
 }
 
@@ -238,11 +292,18 @@ app.get('/api/config', async (req, res) => {
         if (data?.global_volume !== undefined && data.global_volume !== null) {
             room.globalVolume = Number(data.global_volume);
         }
+        if (data?.settings?.aiConfig) {
+            room.aiConfig = { ...getDefaultAiConfig(), ...data.settings.aiConfig };
+        }
+        if (data?.settings?.knownDonors && typeof data.settings.knownDonors === 'object') {
+            room.knownDonors = data.settings.knownDonors;
+        }
 
         res.json({
             ok: true,
             settings: data?.settings || {},
             overlay_config: data?.overlay_config || room.overlayConfig,
+            ai_config: room.aiConfig,
             global_volume: room.globalVolume
         });
     } catch (err) {
@@ -260,7 +321,16 @@ app.post('/api/config', async (req, res) => {
         owner_id: user.id,
         updated_at: new Date().toISOString()
     };
-    if (settings !== undefined) payload.settings = settings;
+    if (settings !== undefined) {
+        payload.settings = settings;
+        if (settings.aiConfig) {
+            room.aiConfig = { ...getDefaultAiConfig(), ...settings.aiConfig };
+            io.to(user.id).emit('aiConfig', room.aiConfig);
+        }
+        if (settings.knownDonors && typeof settings.knownDonors === 'object') {
+            room.knownDonors = { ...room.knownDonors, ...settings.knownDonors };
+        }
+    }
     if (overlay_config !== undefined) {
         payload.overlay_config = overlay_config;
         room.overlayConfig = overlay_config;
@@ -278,7 +348,7 @@ app.post('/api/config', async (req, res) => {
             .from('bot_configs')
             .upsert(payload, { onConflict: 'owner_id' });
         if (error) return res.status(500).json({ error: error.message });
-        res.json({ ok: true, global_volume: room.globalVolume });
+        res.json({ ok: true, global_volume: room.globalVolume, ai_config: room.aiConfig });
     } catch (err) {
         res.status(500).json({ error: err.message });
     }
@@ -474,7 +544,7 @@ app.get('/tts', async (req, res) => {
     }
 });
 
-// OVERLAY UNIFICADO (URL única por usuario con ?id=USER_ID)
+// OVERLAY UNIFICADO (URL única por usuario con ?id=USER_ID + Auto-escalado 1080x1920)
 app.get('/overlay/todo', (req, res) => {
     const roomId = String(req.query.id || '').trim();
     res.send(`<!DOCTYPE html>
@@ -486,7 +556,14 @@ app.get('/overlay/todo', (req, res) => {
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
   html, body { width: 100%; height: 100%; background: transparent; overflow: hidden; color: #fff; }
-  #stage { position: relative; width: 100%; height: 100%; }
+  #stage {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 1080px;
+    height: 1920px;
+    transform-origin: top left;
+  }
   .item { position: absolute; transform-origin: top left; display: none; }
   .box {
     background: rgba(15, 23, 42, var(--bg-op, 0.85));
@@ -681,6 +758,22 @@ app.get('/overlay/todo', (req, res) => {
     if (ROOM_ID) socket.emit('joinRoom', ROOM_ID);
   });
 
+  // Auto-escalado proporcional del lienzo (evita que los widgets se apeñusquen en Mel Studio / OBS)
+  let baseWidth = 1080;
+  let baseHeight = 1920;
+  function autoScaleStage() {
+    const stage = document.getElementById('stage');
+    stage.style.width = baseWidth + 'px';
+    stage.style.height = baseHeight + 'px';
+    const scaleX = window.innerWidth / baseWidth;
+    const scaleY = window.innerHeight / baseHeight;
+    const scale = Math.min(scaleX, scaleY);
+    stage.style.transformOrigin = 'top left';
+    stage.style.transform = 'scale(' + scale + ')';
+  }
+  window.addEventListener('resize', autoScaleStage);
+  autoScaleStage();
+
   let alertTimer = null;
   let bigGiftTimer = null;
   let showAlertas = true;
@@ -688,6 +781,11 @@ app.get('/overlay/todo', (req, res) => {
 
   function applyConfig(cfg) {
     if (!cfg) return;
+    if (cfg.width && cfg.height) {
+      baseWidth = Number(cfg.width) || 1080;
+      baseHeight = Number(cfg.height) || 1920;
+      autoScaleStage();
+    }
     const op = cfg.bgOpacity !== undefined ? cfg.bgOpacity : 0.85;
     document.documentElement.style.setProperty('--bg-op', op);
     document.body.className = 'theme-' + (cfg.theme || 'classic');
@@ -859,6 +957,7 @@ io.on('connection', (socket) => {
         const room = getRoom(cleanRoomId);
         emitStats(cleanRoomId);
         socket.emit('overlayConfig', room.overlayConfig);
+        socket.emit('aiConfig', room.aiConfig);
         socket.emit('soundsUpdated', soundsConfig);
         socket.emit('globalVolume', room.globalVolume);
     });
@@ -869,6 +968,19 @@ io.on('connection', (socket) => {
         const room = getRoom(roomId);
         room.overlayConfig = cfg;
         io.to(roomId).emit('overlayConfig', room.overlayConfig);
+    });
+
+    socket.on('saveAiConfig', (cfg) => {
+        const roomId = socket.data.roomId;
+        if (!roomId || !cfg || typeof cfg !== 'object') return;
+        const room = getRoom(roomId);
+        room.aiConfig = {
+            ...getDefaultAiConfig(),
+            ...room.aiConfig,
+            ...cfg,
+            cooldownSec: Math.max(5, Math.min(120, Number(cfg.cooldownSec) || 15))
+        };
+        io.to(roomId).emit('aiConfig', room.aiConfig);
     });
 
     socket.on('triggerTestAlert', () => {
@@ -967,6 +1079,37 @@ io.on('connection', (socket) => {
             console.error(`[${roomId}] Error:`, err.message);
         });
 
+        // Evento de entrada: suma al total de espectadores únicos + saludo cálido IA a donadores
+        conn.on('member', async (data) => {
+            const uniqueId = String(data?.user?.uniqueId || data?.uniqueId || data?.user?.nickname || '').trim();
+            const usuario = data?.user?.nickname || uniqueId || 'Alguien';
+            if (uniqueId) {
+                room.totalViewersSet.add(uniqueId);
+                emitStats(roomId);
+            }
+
+            // Saludo cálido con IA solo para donadores conocidos o del Live actual
+            if (!room.aiConfig.enabled || !room.aiConfig.donorGreetEnabled) return;
+            const totalDonated = (room.coinsByUser[usuario] || 0) + (room.knownDonors[usuario] || 0);
+            if (totalDonated <= 0) return;
+            if (room.greetedDonors.has(usuario)) return;
+
+            const now = Date.now();
+            const cooldownMs = (Number(room.aiConfig.cooldownSec) || 15) * 1000;
+            if (now - room.lastAiGreetAt < cooldownMs) return;
+
+            room.greetedDonors.add(usuario);
+            room.lastAiGreetAt = now;
+
+            const prompt = `Eres el asistente de un Live de TikTok. ${room.aiConfig.context || ''}
+Acaba de entrar un donador llamado "${usuario}" que ha apoyado el canal.
+Escribe un saludo de bienvenida muy cálido, natural y diferente (máximo 16 palabras, sin comillas).`;
+
+            const respuesta = await askGemini(prompt);
+            const textoFinal = respuesta || `¡Qué alegría verte de nuevo por aquí, ${usuario}! Gracias por apoyar siempre.`;
+            io.to(roomId).emit('autoReply', { usuario, texto: textoFinal, tipo: 'ia_saludo' });
+        });
+
         conn.on('roomUser', data => {
             const count = Number(
                 data?.viewerCount ??
@@ -983,14 +1126,40 @@ io.on('connection', (socket) => {
             }
         });
 
-        conn.on('chat', data => {
-            const usuario = data.user?.nickname || data.user?.uniqueId || data.nickname || data.uniqueId || 'Alguien';
-            const mensaje = data.comment || data.content || '';
+        conn.on('chat', async (data) => {
+            const uniqueId = String(data?.user?.uniqueId || data?.uniqueId || '').trim();
+            const usuario = data.user?.nickname || uniqueId || data.nickname || 'Alguien';
+            const mensaje = String(data.comment || data.content || '').trim();
             const followRole = data.followRole ?? data.user?.followRole ?? data.user?.followInfo?.followStatus ?? 0;
             const esSeguidor = Boolean(followRole >= 1 || data.isFollower);
             const esMod = Boolean(data.isModerator || data.user?.isModerator);
             const esSub = Boolean(data.isSubscriber || data.user?.isSubscriber);
+
+            if (uniqueId) room.totalViewersSet.add(uniqueId);
             io.to(roomId).emit('chat', { usuario, mensaje, esSeguidor, esMod, esSub });
+
+            // Respuesta automática con IA si es pregunta y está activada
+            if (!room.aiConfig.enabled || !room.aiConfig.autoReplyEnabled) return;
+            if (!mensaje || mensaje.length < 4) return;
+            const parecePregunta = mensaje.includes('?') || mensaje.includes('¿') ||
+                /\b(como|cómo|que|qué|cual|cuál|donde|dónde|clave|sala|juego|descarg|link|nombre|jugando)\b/i.test(mensaje);
+            if (!parecePregunta) return;
+
+            const now = Date.now();
+            const cooldownMs = (Number(room.aiConfig.cooldownSec) || 15) * 1000;
+            if (now - room.lastAiReplyAt < cooldownMs) return;
+
+            room.lastAiReplyAt = now;
+            const prompt = `Eres el asistente de un Live de TikTok. Usa esta información del streamer para responder:
+${room.aiConfig.context || 'Responde amablemente.'}
+
+Pregunta de ${usuario}: "${mensaje}"
+Responde en español, tono cálido, directo y en máximo 20 palabras (sin comillas).`;
+
+            const respuesta = await askGemini(prompt);
+            if (respuesta) {
+                io.to(roomId).emit('autoReply', { usuario, texto: respuesta, tipo: 'ia_respuesta' });
+            }
         });
 
         conn.on('follow', data => {
@@ -1004,9 +1173,12 @@ io.on('connection', (socket) => {
         });
 
         conn.on('like', data => {
-            const usuario = data?.user?.nickname || data?.user?.uniqueId || data?.nickname || data?.uniqueId || 'Usuario';
+            const uniqueId = String(data?.user?.uniqueId || data?.uniqueId || '').trim();
+            const usuario = data?.user?.nickname || uniqueId || data?.nickname || 'Usuario';
             const count = Number(data?.likeCount ?? data?.count ?? 1) || 1;
             const realTotal = Number(data?.totalLikeCount ?? data?.totalLikes ?? 0) || 0;
+
+            if (uniqueId) room.totalViewersSet.add(uniqueId);
 
             if (room.keepLikes) {
                 room.totalLikes += count;
@@ -1028,7 +1200,8 @@ io.on('connection', (socket) => {
         });
 
         conn.on('gift', data => {
-            const usuario = data.user?.nickname || data.user?.uniqueId || data.nickname || data.uniqueId || 'Alguien';
+            const uniqueId = String(data?.user?.uniqueId || data?.uniqueId || '').trim();
+            const usuario = data.user?.nickname || uniqueId || data.nickname || 'Alguien';
             const regalo = data.giftName || data.gift?.name || 'un regalo';
             const repeatCount = Number(data.repeatCount || 1);
             const coins = Number(data.diamondCount || 1) * repeatCount;
@@ -1038,8 +1211,11 @@ io.on('connection', (socket) => {
                 data.giftDetails?.giftImage?.urlList?.[0] ||
                 '';
 
+            if (uniqueId) room.totalViewersSet.add(uniqueId);
+
             room.totalCoins += coins;
             room.coinsByUser[usuario] = (room.coinsByUser[usuario] || 0) + coins;
+            room.knownDonors[usuario] = (room.knownDonors[usuario] || 0) + coins;
             room.lastGiftData = { usuario, regalo, coins, giftPictureUrl, repeatCount };
             emitStats(roomId);
             io.to(roomId).emit('gift', { usuario, regalo, coins, giftPictureUrl, repeatCount });
