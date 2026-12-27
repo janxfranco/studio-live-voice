@@ -43,7 +43,7 @@
     .bar-bg { width: 100%; height: 14px; background: #0f172a; border-radius: 999px; overflow: hidden; border: 1px solid #334155; }
     .bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #f43f5e, #fbbf24); transition: width 0.3s ease; }
     .bar-fill-gift { height: 100%; width: 0%; background: linear-gradient(90deg, #f59e0b, #22c55e); transition: width 0.3s ease; }
-    .viewers-bar { display: flex; justify-content: space-between; align-items: center; background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 8px 12px; margin-top: 8px; font-size: 13px; }
+    .viewers-bar { display: flex; justify-content: space-between; align-items: center; background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 8px 12px; margin-top: 8px; font-size: 13px; gap: 8px; flex-wrap: wrap; }
     .viewers-val { font-weight: bold; color: #38bdf8; font-size: 15px; }
     .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
     .stat-box { background: #1e293b; padding: 12px; border-radius: 12px; }
@@ -59,6 +59,7 @@
     .msg { background: #0f172a; padding: 8px 10px; border-radius: 8px; font-size: 14px; }
     .msg.blocked { opacity: 0.55; border-left: 3px solid #ef4444; }
     .msg.reply { border-left: 3px solid #38bdf8; }
+    .msg.ai-reply { border-left: 3px solid #a855f7; }
     .status { text-align: center; font-size: 13px; color: #94a3b8; margin-top: 8px; }
     .section-title { font-weight: bold; margin-bottom: 10px; font-size: 15px; color: #e2e8f0; }
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -147,8 +148,9 @@
         <button class="btn-connect" onclick="conectar()">Conectar al Live</button>
         <div class="status" id="estado">Desconectado · Usuario: -</div>
         <div class="viewers-bar">
-          <span>👁️ Espectadores en vivo: <span class="viewers-val" id="viewerCount">0</span></span>
+          <span>👁️ En vivo: <span class="viewers-val" id="viewerCount">0</span></span>
           <span style="color:#94a3b8;font-size:12px;">Máx: <b id="peakViewers" style="color:#e2e8f0;">0</b></span>
+          <span style="color:#94a3b8;font-size:12px;">Total: <b id="totalViewers" style="color:#fbbf24;">0</b></span>
         </div>
         <div class="cloud-badge" id="cloudStatus"></div>
       </div>
@@ -239,6 +241,32 @@
           </label>
           <button class="btn-del btn-small" onclick="reiniciarCoins()">Reiniciar</button>
         </div>
+      </div>
+
+      <!-- NUEVO APARTADO IA -->
+      <div class="card">
+        <div class="section-title">🤖 Inteligencia Artificial (Gemini)</div>
+        <div class="row">
+          <span><b>Activar IA</b> (interruptor general)</span>
+          <input type="checkbox" id="chkAiEnabled" onchange="guardarAiConfig()">
+        </div>
+        <div class="row">
+          <span>Respuestas automáticas a preguntas</span>
+          <input type="checkbox" id="chkAiAutoReply" checked onchange="guardarAiConfig()">
+        </div>
+        <div class="row">
+          <span>Saludos cálidos a donadores</span>
+          <input type="checkbox" id="chkAiDonorGreet" checked onchange="guardarAiConfig()">
+        </div>
+        <div style="margin-top:10px;">
+          <label>Contexto e instrucciones para la IA (juego, sala, clave, tono):</label>
+          <textarea id="aiContext" placeholder="Ej: Estoy jugando Truckers of Europe 3 en Android (descárgalo en Play Store). Sala: JanLive | Clave: 1234. Responde cálido en máximo 18 palabras." onchange="guardarAiConfig()"></textarea>
+          <label>Tiempo de espera entre respuestas IA (segundos):</label>
+          <input type="number" id="aiCooldownSec" value="15" min="5" max="120" onchange="guardarAiConfig()">
+        </div>
+        <p style="font-size:11px;color:#94a3b8;margin-top:4px;">
+          Requiere la variable <code>GEMINI_API_KEY</code> en Railway. Si no está puesta, los saludos a donadores usan un mensaje cálido de respaldo.
+        </p>
       </div>
 
       <div class="card">
@@ -557,6 +585,32 @@
       }
     }
 
+    function recopilarAiConfig() {
+      return {
+        enabled: document.getElementById('chkAiEnabled').checked,
+        autoReplyEnabled: document.getElementById('chkAiAutoReply').checked,
+        donorGreetEnabled: document.getElementById('chkAiDonorGreet').checked,
+        cooldownSec: Math.max(5, Math.min(120, parseInt(document.getElementById('aiCooldownSec').value, 10) || 15)),
+        context: document.getElementById('aiContext').value.trim()
+      };
+    }
+
+    function aplicarAiConfig(cfg) {
+      if (!cfg) return;
+      if (typeof cfg.enabled === 'boolean') document.getElementById('chkAiEnabled').checked = cfg.enabled;
+      if (typeof cfg.autoReplyEnabled === 'boolean') document.getElementById('chkAiAutoReply').checked = cfg.autoReplyEnabled;
+      if (typeof cfg.donorGreetEnabled === 'boolean') document.getElementById('chkAiDonorGreet').checked = cfg.donorGreetEnabled;
+      if (cfg.cooldownSec !== undefined) document.getElementById('aiCooldownSec').value = cfg.cooldownSec;
+      if (cfg.context !== undefined) document.getElementById('aiContext').value = cfg.context;
+    }
+
+    function guardarAiConfig() {
+      const aiCfg = recopilarAiConfig();
+      localStorage.setItem('tv_aiConfig', JSON.stringify(aiCfg));
+      socket.emit('saveAiConfig', aiCfg);
+      guardarEnNube(false);
+    }
+
     function recopilarSettings() {
       return {
         username: document.getElementById('username').value.trim(),
@@ -575,6 +629,7 @@
         curGame: document.getElementById('curGame').value.trim(),
         curRoom: document.getElementById('curRoom').value.trim(),
         rules: autoRules,
+        aiConfig: recopilarAiConfig(),
         chkChat: document.getElementById('chkChat').checked,
         chkFollow: document.getElementById('chkFollow').checked,
         chkShare: document.getElementById('chkShare').checked,
@@ -633,6 +688,10 @@
         if (s.curGame !== undefined) document.getElementById('curGame').value = s.curGame;
         if (s.curRoom !== undefined) document.getElementById('curRoom').value = s.curRoom;
         if (Array.isArray(s.rules) && s.rules.length) autoRules = s.rules;
+        if (data.ai_config || s.aiConfig) {
+          aplicarAiConfig(data.ai_config || s.aiConfig);
+          socket.emit('saveAiConfig', recopilarAiConfig());
+        }
         ['chkChat','chkFollow','chkShare','chkGift','chkFirstTap','chkSpam','chkLinks'].forEach(id => {
           if (typeof s[id] === 'boolean') document.getElementById(id).checked = s[id];
         });
@@ -875,6 +934,9 @@
       if (get('tv_curRoom')) document.getElementById('curRoom').value = get('tv_curRoom');
       if (get('tv_rules')) {
         try { autoRules = JSON.parse(get('tv_rules')); } catch (e) {}
+      }
+      if (get('tv_aiConfig')) {
+        try { aplicarAiConfig(JSON.parse(get('tv_aiConfig'))); } catch (e) {}
       }
       ['chkChat', 'chkFollow', 'chkShare', 'chkGift', 'chkFirstTap', 'chkSpam', 'chkLinks'].forEach(id => {
         if (get(`tv_${id}`) !== null) document.getElementById(id).checked = get(`tv_${id}`) === 'true';
@@ -1449,6 +1511,7 @@
       actualizarLienzo();
       renderOvControls();
     });
+    socket.on('aiConfig', cfg => aplicarAiConfig(cfg));
     socket.on('globalVolume', v => {
       globalVol = Number(v);
       document.getElementById('rngGlobalVol').value = globalVol;
@@ -1461,6 +1524,7 @@
       document.getElementById('totalCoins').textContent = (d.totalCoins || 0).toLocaleString();
       document.getElementById('viewerCount').textContent = (d.viewerCount || 0).toLocaleString();
       document.getElementById('peakViewers').textContent = (d.peakViewers || 0).toLocaleString();
+      document.getElementById('totalViewers').textContent = (d.totalViewers || 0).toLocaleString();
 
       const goal = Math.max(1, d.likeGoal || 1000);
       document.getElementById('goalText').textContent = `${(d.totalLikes || 0).toLocaleString()} / ${goal.toLocaleString()}`;
@@ -1473,6 +1537,16 @@
 
       renderTopList('topTappersList', d.topTappers);
       renderTopList('topDonorsList', d.topDonors);
+    });
+
+    socket.on('autoReply', d => {
+      if (d?.tipo === 'ia_saludo') {
+        agregarLog(`✨ <b>IA (Donador):</b> ${d.texto}`, 'ai-reply');
+        hablar(d.texto);
+      } else if (d?.tipo === 'ia_respuesta') {
+        agregarLog(`🤖 <b>IA:</b> ${d.texto}`, 'ai-reply');
+        hablar(d.texto);
+      }
     });
 
     socket.on('chat', d => {
