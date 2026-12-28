@@ -99,6 +99,28 @@
     .ov-card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 13px; font-weight: bold; }
     .ov-xy { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 6px; }
     .ov-xy input { margin: 0; padding: 6px 8px; font-size: 13px; }
+    /* --- TEMAS NAVIDEÑO Y RGB --- */
+    .cam-frame-preview {
+      border: 3px solid #38bdf8; background: transparent !important;
+      display: flex; align-items: flex-end; justify-content: center;
+      font-weight: bold; text-shadow: 0 1px 4px #000;
+    }
+    .theme-christmas .drag-box {
+      border: 2px solid #fbbf24;
+      background: linear-gradient(135deg, rgba(153,27,27,0.9), rgba(20,83,45,0.9)) !important;
+      box-shadow: 0 0 10px rgba(251,191,36,0.5);
+    }
+    .theme-rgb .drag-box {
+      border: 2px solid transparent;
+      background: linear-gradient(#0f172a, #0f172a) padding-box,
+                  linear-gradient(90deg, #ff0055, #00f2ff, #a855f7, #ffea00, #ff0055) border-box !important;
+      background-size: 300% 300% !important;
+      animation: rgbBorder 3s linear infinite;
+    }
+    @keyframes rgbBorder {
+      0% { background-position: 0% 50%; }
+      100% { background-position: 300% 50%; }
+    }
     #blackout { display: none; position: fixed; inset: 0; background: #000; z-index: 99; align-items: center; justify-content: center; color: #333; font-size: 16px; }
   </style>
 </head>
@@ -243,7 +265,7 @@
         </div>
       </div>
 
-      <!-- NUEVO APARTADO IA -->
+      <!-- APARTADO IA -->
       <div class="card">
         <div class="section-title">🤖 Inteligencia Artificial (Gemini)</div>
         <div class="row">
@@ -265,7 +287,7 @@
           <input type="number" id="aiCooldownSec" value="15" min="5" max="120" onchange="guardarAiConfig()">
         </div>
         <p style="font-size:11px;color:#94a3b8;margin-top:4px;">
-          Requiere la variable <code>GEMINI_API_KEY</code> en Railway. Si no está puesta, los saludos a donadores usan un mensaje cálido de respaldo.
+          Requiere la variable <code>GEMINI_API_KEY</code> en Render. Si no está puesta, los saludos a donadores usan un mensaje cálido de respaldo.
         </p>
       </div>
 
@@ -426,7 +448,7 @@
       </div>
 
       <div class="card">
-        <div class="section-title">🎨 Editor Visual y 5 Estilos de Widgets</div>
+        <div class="section-title">🎨 Editor Visual y Estilos de Widgets</div>
         <label>Estilo visual de los widgets:</label>
         <select id="ovTheme" onchange="cambiarTema(this.value)">
           <option value="classic">1. Clásico Oscuro (Borde celeste)</option>
@@ -434,6 +456,8 @@
           <option value="minimal">3. Minimalista (Sin fondo / Solo texto con sombra)</option>
           <option value="tiktok">4. TikTok Cyber (Rosa y cian)</option>
           <option value="gold">5. Dorado VIP (Elegante oro brillante)</option>
+          <option value="christmas">6. Navideño (Rojo, verde y dorado)</option>
+          <option value="rgb">7. RGB Líneas Neón (Animado)</option>
         </select>
 
         <div class="btn-row" style="margin-bottom:8px;">
@@ -461,6 +485,7 @@
             <div class="drag-box" id="drag_lastGift" data-key="lastGift">🎁 Último Regalo</div>
             <div class="drag-box" id="drag_alertas" data-key="alertas">🔔 Alerta (Follow/Share/Tap)</div>
             <div class="drag-box" id="drag_bigGift" data-key="bigGift" style="border-color:#fbbf24;color:#fef08a;">🎉 Regalo Grande</div>
+            <div class="drag-box cam-frame-preview" id="drag_camFrame" data-key="camFrame">📷 Cámara</div>
           </div>
         </div>
 
@@ -839,7 +864,8 @@
         info:     { show: true, x: 5,  y: 38, scale: 1, width: 320, height: 0 },
         lastGift: { show: true, x: 5,  y: 68, scale: 1, width: 260, height: 0 },
         alertas:  { show: true, x: 10, y: 52, scale: 1, width: 340, height: 0 },
-        bigGift:  { show: true, x: 5,  y: 30, scale: 1, width: 420, height: 0 }
+        bigGift:  { show: true, x: 5,  y: 30, scale: 1, width: 420, height: 0 },
+        camFrame: { show: true, x: 5,  y: 72, scale: 1, width: 320, height: 240 }
       }
     };
 
@@ -851,7 +877,8 @@
       info: '🎮 Info Juego / Sala',
       lastGift: '🎁 Último Regalo (Fijo)',
       alertas: '🔔 Alertas (Seguir / Compartir / Tap)',
-      bigGift: '🎉 Regalo Grande (Animación)'
+      bigGift: '🎉 Regalo Grande (Animación)',
+      camFrame: '📷 Marco de Cámara'
     };
 
     function asegurarDefaultsOv() {
@@ -863,7 +890,8 @@
         info:     { show: true, x: 5,  y: 38, scale: 1, width: 320, height: 0 },
         lastGift: { show: true, x: 5,  y: 68, scale: 1, width: 260, height: 0 },
         alertas:  { show: true, x: 10, y: 52, scale: 1, width: 340, height: 0 },
-        bigGift:  { show: true, x: 5,  y: 30, scale: 1, width: 420, height: 0 }
+        bigGift:  { show: true, x: 5,  y: 30, scale: 1, width: 420, height: 0 },
+        camFrame: { show: true, x: 5,  y: 72, scale: 1, width: 320, height: 240 }
       };
       if (!ovConfig.theme) ovConfig.theme = 'classic';
       if (!ovConfig.items) ovConfig.items = {};
@@ -1206,6 +1234,9 @@
       document.getElementById('ovW').value = w;
       document.getElementById('ovH').value = h;
       document.getElementById('ovTheme').value = ovConfig.theme || 'classic';
+      canvas.classList.remove('theme-christmas', 'theme-rgb');
+      if (ovConfig.theme === 'christmas') canvas.classList.add('theme-christmas');
+      if (ovConfig.theme === 'rgb') canvas.classList.add('theme-rgb');
       const op = ovConfig.bgOpacity !== undefined ? ovConfig.bgOpacity : 0.85;
       document.getElementById('rngBgOp').value = op;
       document.getElementById('lblBgOp').textContent = Math.round(op * 100) + '%';
