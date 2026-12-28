@@ -75,7 +75,8 @@ function getDefaultOverlayConfig() {
             info:     { show: true, x: 5,  y: 38, scale: 1, width: 320, height: 0 },
             alertas:  { show: true, x: 10, y: 52, scale: 1, width: 340, height: 0 },
             bigGift:  { show: true, x: 5,  y: 30, scale: 1, width: 420, height: 0 },
-            lastGift: { show: true, x: 5,  y: 68, scale: 1, width: 260, height: 0 }
+            lastGift: { show: true, x: 5,  y: 68, scale: 1, width: 260, height: 0 },
+            camFrame: { show: true, x: 5,  y: 72, scale: 1, width: 320, height: 240 }
         }
     };
 }
@@ -577,7 +578,18 @@ app.get('/overlay/todo', (req, res) => {
     transition: all 0.25s ease;
   }
 
-  /* ====== 5 TEMAS PERSONALIZABLES ====== */
+  /* ====== MARCO DE CÁMARA ====== */
+  .cam-frame-box {
+    width: 320px;
+    height: 240px;
+    background: transparent !important;
+    border-radius: 18px;
+    border: 4px solid #38bdf8;
+    box-shadow: 0 0 18px rgba(56, 189, 248, 0.45);
+    pointer-events: none;
+  }
+
+  /* ====== 7 TEMAS PERSONALIZABLES ====== */
   body.theme-classic .box {
     background: rgba(15, 23, 42, var(--bg-op, 0.85));
     border: 1.5px solid rgba(56, 189, 248, 0.55);
@@ -596,6 +608,10 @@ app.get('/overlay/todo', (req, res) => {
     text-shadow: 2px 2px 6px rgba(0,0,0,0.95), -1px -1px 4px rgba(0,0,0,0.9);
     padding: 6px 8px;
   }
+  body.theme-minimal .cam-frame-box {
+    border: 2px solid rgba(255, 255, 255, 0.7) !important;
+    box-shadow: 0 0 10px rgba(0, 0, 0, 0.5) !important;
+  }
   body.theme-tiktok .box {
     background: linear-gradient(135deg, rgba(15, 10, 24, var(--bg-op, 0.9)), rgba(24, 8, 22, var(--bg-op, 0.9)));
     border: 2px solid #00f2ea;
@@ -605,6 +621,35 @@ app.get('/overlay/todo', (req, res) => {
     background: linear-gradient(145deg, rgba(20, 16, 8, var(--bg-op, 0.92)), rgba(10, 10, 12, var(--bg-op, 0.92)));
     border: 2px solid #f59e0b;
     box-shadow: 0 0 20px rgba(245, 158, 11, 0.45);
+  }
+  body.theme-christmas .box {
+    background: linear-gradient(135deg, rgba(153, 27, 27, var(--bg-op, 0.9)), rgba(20, 83, 45, var(--bg-op, 0.9)));
+    border: 2.5px solid #fbbf24;
+    box-shadow: 0 0 18px rgba(251, 191, 36, 0.55), inset 0 0 10px rgba(255, 255, 255, 0.15);
+  }
+  body.theme-christmas .cam-frame-box {
+    border: 4px dashed #fbbf24;
+    box-shadow: 0 0 20px rgba(220, 38, 38, 0.7), inset 0 0 14px rgba(22, 163, 74, 0.6);
+  }
+  body.theme-rgb .box {
+    border: 2.5px solid transparent;
+    background: linear-gradient(rgba(15, 23, 42, var(--bg-op, 0.88)), rgba(15, 23, 42, var(--bg-op, 0.88))) padding-box,
+                linear-gradient(90deg, #ff0055, #00f2ff, #a855f7, #ffea00, #ff0055) border-box;
+    background-size: 300% 300%;
+    animation: rgbBorder 3s linear infinite;
+    box-shadow: 0 0 16px rgba(0, 242, 255, 0.35);
+  }
+  body.theme-rgb .cam-frame-box {
+    border: 4px solid transparent;
+    background: linear-gradient(transparent, transparent) padding-box,
+                linear-gradient(90deg, #ff0055, #00f2ff, #a855f7, #ffea00, #ff0055) border-box !important;
+    background-size: 300% 300% !important;
+    animation: rgbBorder 3s linear infinite;
+    box-shadow: 0 0 22px rgba(168, 85, 247, 0.45);
+  }
+  @keyframes rgbBorder {
+    0% { background-position: 0% 50%; }
+    100% { background-position: 300% 50%; }
   }
 
   .meta-box { width: 380px; }
@@ -738,6 +783,7 @@ app.get('/overlay/todo', (req, res) => {
     <div class="title" style="color:#fb7185;">🎁 ÚLTIMO REGALO</div>
     <div id="lastGiftTxt" style="font-size:14px;">Esperando regalo...</div>
   </div>
+  <div id="ov_camFrame" class="item cam-frame-box"></div>
   <div id="ov_alertas" class="item box alert-box" style="opacity:0; transition: opacity 0.25s;">
     <div id="alMain"></div>
     <div id="alSub" class="alert-sub"></div>
@@ -758,7 +804,7 @@ app.get('/overlay/todo', (req, res) => {
     if (ROOM_ID) socket.emit('joinRoom', ROOM_ID);
   });
 
-  // Auto-escalado proporcional del lienzo (evita que los widgets se apeñusquen en Mel Studio / OBS)
+  // Auto-escalado proporcional del lienzo
   let baseWidth = 1080;
   let baseHeight = 1920;
   function autoScaleStage() {
@@ -791,7 +837,7 @@ app.get('/overlay/todo', (req, res) => {
     document.body.className = 'theme-' + (cfg.theme || 'classic');
     document.getElementById('ov_info').textContent = cfg.infoText || '';
 
-    ['meta', 'giftGoal', 'taps', 'donors', 'info', 'alertas', 'bigGift', 'lastGift'].forEach(k => {
+    ['meta', 'giftGoal', 'taps', 'donors', 'info', 'alertas', 'bigGift', 'lastGift', 'camFrame'].forEach(k => {
       const it = cfg.items?.[k];
       const el = document.getElementById('ov_' + k);
       if (!it || !el) return;
