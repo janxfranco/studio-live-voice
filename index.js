@@ -18,8 +18,8 @@ app.use(express.json({ limit: '15mb' }));
 // Conexión a Supabase usando las variables de entorno en Railway/Render
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY;
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
-const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.0-flash';
+const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || '').trim();
+const GEMINI_MODEL = (process.env.GEMINI_MODEL || 'gemini-2.0-flash').trim();
 
 const supabase = (SUPABASE_URL && SUPABASE_ANON_KEY)
     ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
@@ -32,9 +32,9 @@ if (supabase) {
 }
 
 if (GEMINI_API_KEY) {
-    console.log('✅ IA Gemini configurada correctamente');
+    console.log(`✅ IA Gemini configurada correctamente (modelo: ${GEMINI_MODEL})`);
 } else {
-    console.warn('ℹ️ GEMINI_API_KEY no definida (la IA usará respaldo básico hasta que agregues la clave)');
+    console.warn('⚠️ GEMINI_API_KEY no definida (la IA no podrá responder preguntas hasta que agregues la clave)');
 }
 
 const SOUNDS_DIR = path.join(__dirname, 'sonidos');
@@ -91,9 +91,12 @@ function getDefaultAiConfig() {
     };
 }
 
-// ==================== LLAMADA LIGERA A GEMINI (0 RAM EXTRA) ====================
+// ==================== LLAMADA LIGERA A GEMINI (CON LOGS CLAROS) ====================
 async function askGemini(promptText) {
-    if (!GEMINI_API_KEY) return null;
+    if (!GEMINI_API_KEY) {
+        console.warn('⚠️ askGemini cancelado: falta GEMINI_API_KEY en Render.');
+        return null;
+    }
     try {
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
         const response = await fetch(url, {
@@ -107,12 +110,17 @@ async function askGemini(promptText) {
                 }
             })
         });
-        if (!response.ok) return null;
+        if (!response.ok) {
+            const errBody = await response.text().catch(() => '');
+            console.error(`⚠️ Error Gemini HTTP ${response.status}:`, errBody.slice(0, 250));
+            return null;
+        }
         const data = await response.json();
         const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-        return text.replace(/\n+/g, ' ').trim() || null;
+        const clean = text.replace(/\n+/g, ' ').trim();
+        return clean || null;
     } catch (e) {
-        console.error('Error llamando a Gemini:', e.message);
+        console.error('⚠️ Error de red llamando a Gemini:', e.message);
         return null;
     }
 }
@@ -129,8 +137,8 @@ function getRoom(roomId) {
             connection: null,
             overlayConfig: getDefaultOverlayConfig(),
             aiConfig: getDefaultAiConfig(),
-            knownDonors: {}, // historial ligero de donadores { usuario: monedas }
-            greetedDonors: new Set(), // evita saludar 2 veces al mismo donador en un Live
+            knownDonors: {},
+            greetedDonors: new Set(),
             lastAiReplyAt: 0,
             lastAiGreetAt: 0,
             totalLikes: 0,
@@ -142,7 +150,7 @@ function getRoom(roomId) {
             keepCoins: true,
             viewerCount: 0,
             peakViewers: 0,
-            totalViewersSet: new Set(), // espectadores únicos del streaming
+            totalViewersSet: new Set(),
             likesByUser: {},
             coinsByUser: {},
             firstTappers: new Set(),
@@ -578,14 +586,17 @@ app.get('/overlay/todo', (req, res) => {
     transition: all 0.25s ease;
   }
 
-  /* ====== MARCO DE CÁMARA ====== */
+  /* ====== MARCO DE CÁMARA (CENTRO 100% TRANSPARENTE EN TODOS LOS TEMAS) ====== */
+  #ov_camFrame,
   .cam-frame-box {
     width: 320px;
     height: 240px;
-    background: transparent !important;
+    background: none !important;
+    background-color: transparent !important;
     border-radius: 18px;
     border: 4px solid #38bdf8;
     box-shadow: 0 0 18px rgba(56, 189, 248, 0.45);
+    position: absolute;
     pointer-events: none;
   }
 
@@ -601,6 +612,10 @@ app.get('/overlay/todo', (req, res) => {
     box-shadow: 0 0 18px rgba(168, 85, 247, 0.65), inset 0 0 12px rgba(56, 189, 248, 0.25);
     text-shadow: 0 0 8px rgba(56, 189, 248, 0.6);
   }
+  body.theme-neon #ov_camFrame {
+    border: 4px solid #a855f7 !important;
+    box-shadow: 0 0 22px rgba(168, 85, 247, 0.8), inset 0 0 14px rgba(56, 189, 248, 0.35) !important;
+  }
   body.theme-minimal .box {
     background: transparent !important;
     border: none !important;
@@ -608,7 +623,7 @@ app.get('/overlay/todo', (req, res) => {
     text-shadow: 2px 2px 6px rgba(0,0,0,0.95), -1px -1px 4px rgba(0,0,0,0.9);
     padding: 6px 8px;
   }
-  body.theme-minimal .cam-frame-box {
+  body.theme-minimal #ov_camFrame {
     border: 2px solid rgba(255, 255, 255, 0.7) !important;
     box-shadow: 0 0 10px rgba(0, 0, 0, 0.5) !important;
   }
@@ -617,19 +632,27 @@ app.get('/overlay/todo', (req, res) => {
     border: 2px solid #00f2ea;
     box-shadow: -3px -3px 14px rgba(0, 242, 234, 0.4), 3px 3px 14px rgba(255, 0, 80, 0.45);
   }
+  body.theme-tiktok #ov_camFrame {
+    border: 4px solid #00f2ea !important;
+    box-shadow: -4px -4px 18px rgba(0, 242, 234, 0.55), 4px 4px 18px rgba(255, 0, 80, 0.55) !important;
+  }
   body.theme-gold .box {
     background: linear-gradient(145deg, rgba(20, 16, 8, var(--bg-op, 0.92)), rgba(10, 10, 12, var(--bg-op, 0.92)));
     border: 2px solid #f59e0b;
     box-shadow: 0 0 20px rgba(245, 158, 11, 0.45);
+  }
+  body.theme-gold #ov_camFrame {
+    border: 4px solid #f59e0b !important;
+    box-shadow: 0 0 22px rgba(245, 158, 11, 0.65) !important;
   }
   body.theme-christmas .box {
     background: linear-gradient(135deg, rgba(153, 27, 27, var(--bg-op, 0.9)), rgba(20, 83, 45, var(--bg-op, 0.9)));
     border: 2.5px solid #fbbf24;
     box-shadow: 0 0 18px rgba(251, 191, 36, 0.55), inset 0 0 10px rgba(255, 255, 255, 0.15);
   }
-  body.theme-christmas .cam-frame-box {
-    border: 4px dashed #fbbf24;
-    box-shadow: 0 0 20px rgba(220, 38, 38, 0.7), inset 0 0 14px rgba(22, 163, 74, 0.6);
+  body.theme-christmas #ov_camFrame {
+    border: 4px dashed #fbbf24 !important;
+    box-shadow: 0 0 20px rgba(220, 38, 38, 0.7), inset 0 0 14px rgba(22, 163, 74, 0.6) !important;
   }
   body.theme-rgb .box {
     border: 2.5px solid transparent;
@@ -639,13 +662,27 @@ app.get('/overlay/todo', (req, res) => {
     animation: rgbBorder 3s linear infinite;
     box-shadow: 0 0 16px rgba(0, 242, 255, 0.35);
   }
-  body.theme-rgb .cam-frame-box {
-    border: 4px solid transparent;
-    background: linear-gradient(transparent, transparent) padding-box,
-                linear-gradient(90deg, #ff0055, #00f2ff, #a855f7, #ffea00, #ff0055) border-box !important;
-    background-size: 300% 300% !important;
+  /* Borde RGB animado SIN rellenar el centro (funciona perfecto en OBS) */
+  body.theme-rgb #ov_camFrame {
+    border: none !important;
+    background: none !important;
+    box-shadow: 0 0 22px rgba(0, 242, 255, 0.45);
+  }
+  body.theme-rgb #ov_camFrame::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 18px;
+    padding: 5px;
+    background: linear-gradient(90deg, #ff0055, #00f2ff, #a855f7, #ffea00, #ff0055);
+    background-size: 300% 300%;
     animation: rgbBorder 3s linear infinite;
-    box-shadow: 0 0 22px rgba(168, 85, 247, 0.45);
+    -webkit-mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
   }
   @keyframes rgbBorder {
     0% { background-position: 0% 50%; }
@@ -1134,7 +1171,6 @@ io.on('connection', (socket) => {
                 emitStats(roomId);
             }
 
-            // Saludo cálido con IA solo para donadores conocidos o del Live actual
             if (!room.aiConfig.enabled || !room.aiConfig.donorGreetEnabled) return;
             const totalDonated = (room.coinsByUser[usuario] || 0) + (room.knownDonors[usuario] || 0);
             if (totalDonated <= 0) return;
@@ -1184,7 +1220,7 @@ Escribe un saludo de bienvenida muy cálido, natural y diferente (máximo 16 pal
             if (uniqueId) room.totalViewersSet.add(uniqueId);
             io.to(roomId).emit('chat', { usuario, mensaje, esSeguidor, esMod, esSub });
 
-            // Respuesta automática con IA si es pregunta y está activada
+            // Respuesta automática con IA independiente (usa solo el encabezado/contexto de IA)
             if (!room.aiConfig.enabled || !room.aiConfig.autoReplyEnabled) return;
             if (!mensaje || mensaje.length < 4) return;
             const parecePregunta = mensaje.includes('?') || mensaje.includes('¿') ||
@@ -1196,8 +1232,8 @@ Escribe un saludo de bienvenida muy cálido, natural y diferente (máximo 16 pal
             if (now - room.lastAiReplyAt < cooldownMs) return;
 
             room.lastAiReplyAt = now;
-            const prompt = `Eres el asistente de un Live de TikTok. Usa esta información del streamer para responder:
-${room.aiConfig.context || 'Responde amablemente.'}
+            const prompt = `Eres el asistente de un Live de TikTok. Usa exclusivamente estas instrucciones del streamer para responder:
+${room.aiConfig.context || 'Responde en español, tono amigable.'}
 
 Pregunta de ${usuario}: "${mensaje}"
 Responde en español, tono cálido, directo y en máximo 20 palabras (sin comillas).`;
