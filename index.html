@@ -58,7 +58,6 @@
     #feed { max-height: 55vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
     .msg { background: #0f172a; padding: 8px 10px; border-radius: 8px; font-size: 14px; }
     .msg.blocked { opacity: 0.55; border-left: 3px solid #ef4444; }
-    .msg.reply { border-left: 3px solid #38bdf8; }
     .msg.ai-reply { border-left: 3px solid #a855f7; }
     .status { text-align: center; font-size: 13px; color: #94a3b8; margin-top: 8px; }
     .section-title { font-weight: bold; margin-bottom: 10px; font-size: 15px; color: #e2e8f0; }
@@ -70,7 +69,6 @@
     .sound-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
     .sound-item { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
     .sound-item input { margin: 0; padding: 6px 8px; font-size: 13px; }
-    .rule-item { background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 10px; margin-bottom: 8px; }
     .cloud-badge { font-size: 11px; color: #4ade80; text-align: center; margin-top: 4px; min-height: 15px; }
     #authScreen {
       max-width: 400px; margin: 40px auto; background: #1e293b; border: 1px solid #334155;
@@ -99,23 +97,46 @@
     .ov-card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 13px; font-weight: bold; }
     .ov-xy { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 6px; }
     .ov-xy input { margin: 0; padding: 6px 8px; font-size: 13px; }
-    /* --- TEMAS NAVIDEÑO Y RGB --- */
+    /* --- MARCO DE CÁMARA TRANSPARENTE Y TEMAS --- */
     .cam-frame-preview {
       border: 3px solid #38bdf8; background: transparent !important;
       display: flex; align-items: flex-end; justify-content: center;
       font-weight: bold; text-shadow: 0 1px 4px #000;
     }
-    .theme-christmas .drag-box {
+    .theme-christmas .drag-box:not(.cam-frame-preview) {
       border: 2px solid #fbbf24;
       background: linear-gradient(135deg, rgba(153,27,27,0.9), rgba(20,83,45,0.9)) !important;
       box-shadow: 0 0 10px rgba(251,191,36,0.5);
     }
-    .theme-rgb .drag-box {
+    .theme-christmas .cam-frame-preview {
+      border: 3px dashed #fbbf24 !important;
+      background: transparent !important;
+    }
+    .theme-rgb .drag-box:not(.cam-frame-preview) {
       border: 2px solid transparent;
       background: linear-gradient(#0f172a, #0f172a) padding-box,
                   linear-gradient(90deg, #ff0055, #00f2ff, #a855f7, #ffea00, #ff0055) border-box !important;
       background-size: 300% 300% !important;
       animation: rgbBorder 3s linear infinite;
+    }
+    .theme-rgb .cam-frame-preview {
+      border: none !important;
+      background: none !important;
+      box-shadow: 0 0 12px rgba(0, 242, 255, 0.45);
+    }
+    .theme-rgb .cam-frame-preview::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 8px;
+      padding: 3px;
+      background: linear-gradient(90deg, #ff0055, #00f2ff, #a855f7, #ffea00, #ff0055);
+      background-size: 300% 300%;
+      animation: rgbBorder 3s linear infinite;
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      pointer-events: none;
     }
     @keyframes rgbBorder {
       0% { background-position: 0% 50%; }
@@ -265,7 +286,7 @@
         </div>
       </div>
 
-      <!-- APARTADO IA -->
+      <!-- APARTADO IA INDEPENDIENTE -->
       <div class="card">
         <div class="section-title">🤖 Inteligencia Artificial (Gemini)</div>
         <div class="row">
@@ -273,21 +294,21 @@
           <input type="checkbox" id="chkAiEnabled" onchange="guardarAiConfig()">
         </div>
         <div class="row">
-          <span>Respuestas automáticas a preguntas</span>
+          <span>Responder preguntas del chat automáticamente</span>
           <input type="checkbox" id="chkAiAutoReply" checked onchange="guardarAiConfig()">
         </div>
         <div class="row">
-          <span>Saludos cálidos a donadores</span>
+          <span>Saludar a donadores / MVP al entrar</span>
           <input type="checkbox" id="chkAiDonorGreet" checked onchange="guardarAiConfig()">
         </div>
         <div style="margin-top:10px;">
-          <label>Contexto e instrucciones para la IA (juego, sala, clave, tono):</label>
-          <textarea id="aiContext" placeholder="Ej: Estoy jugando Truckers of Europe 3 en Android (descárgalo en Play Store). Sala: JanLive | Clave: 1234. Responde cálido en máximo 18 palabras." onchange="guardarAiConfig()"></textarea>
+          <label>Encabezado / Instrucciones para la IA (juego, sala, clave, idioma, tono):</label>
+          <textarea id="aiContext" style="min-height:80px;" placeholder="Ej: Estoy jugando Truckers of Europe 3. La sala es ColombiaVIP y la clave es 1234. Habla en español, tono amigable y responde en máximo 18 palabras." onchange="guardarAiConfig()"></textarea>
           <label>Tiempo de espera entre respuestas IA (segundos):</label>
           <input type="number" id="aiCooldownSec" value="15" min="5" max="120" onchange="guardarAiConfig()">
         </div>
         <p style="font-size:11px;color:#94a3b8;margin-top:4px;">
-          Requiere la variable <code>GEMINI_API_KEY</code> en Render. Si no está puesta, los saludos a donadores usan un mensaje cálido de respaldo.
+          100% independiente del overlay. Requiere la variable <code>GEMINI_API_KEY</code> en Render.
         </p>
       </div>
 
@@ -351,25 +372,6 @@
         <label>Volumen de alertas (máx. 100%): <span id="lblAlertVol">80%</span></label>
         <input type="range" id="rngAlertVol" min="0" max="1" step="0.05" value="0.8" oninput="guardarAlertVol()">
         <div id="soundsManager"></div>
-      </div>
-
-      <div class="card">
-        <div class="section-title">🤖 Respuestas Automáticas (Editables cada día)</div>
-        <div class="grid-2">
-          <div>
-            <label>🎮 Juego actual (<code>{juego}</code>):</label>
-            <input type="text" id="curGame" placeholder="ej. Arena Breakout" onchange="guardarAutoReplies()">
-          </div>
-          <div>
-            <label>🔑 Sala / Clave (<code>{sala}</code>):</label>
-            <input type="text" id="curRoom" placeholder="ej. 1234 | Clave: 56" onchange="guardarAutoReplies()">
-          </div>
-        </div>
-        <p style="font-size:12px;color:#94a3b8;margin-bottom:8px;">
-          Usa <b>{user}</b> para nombrar a quien pregunta, <b>{juego}</b> o <b>{sala}</b>.
-        </p>
-        <div id="rulesList"></div>
-        <button class="btn-dark" onclick="agregarRegla()">+ Agregar palabra clave</button>
       </div>
 
       <div class="card">
@@ -651,9 +653,6 @@
         blockedUsers: document.getElementById('blockedUsers').value,
         readMode: document.getElementById('readMode').value,
         whoFilter: document.getElementById('whoFilter').value,
-        curGame: document.getElementById('curGame').value.trim(),
-        curRoom: document.getElementById('curRoom').value.trim(),
-        rules: autoRules,
         aiConfig: recopilarAiConfig(),
         chkChat: document.getElementById('chkChat').checked,
         chkFollow: document.getElementById('chkFollow').checked,
@@ -710,9 +709,6 @@
         if (s.blockedUsers !== undefined) document.getElementById('blockedUsers').value = s.blockedUsers;
         if (s.readMode) document.getElementById('readMode').value = s.readMode;
         if (s.whoFilter) document.getElementById('whoFilter').value = s.whoFilter;
-        if (s.curGame !== undefined) document.getElementById('curGame').value = s.curGame;
-        if (s.curRoom !== undefined) document.getElementById('curRoom').value = s.curRoom;
-        if (Array.isArray(s.rules) && s.rules.length) autoRules = s.rules;
         if (data.ai_config || s.aiConfig) {
           aplicarAiConfig(data.ai_config || s.aiConfig);
           socket.emit('saveAiConfig', recopilarAiConfig());
@@ -730,7 +726,6 @@
           document.getElementById('rngGlobalVol').value = globalVol;
           document.getElementById('lblGlobalVol').textContent = Math.round(globalVol * 100) + '%';
         }
-        renderRules();
         actualizarLienzo();
         renderOvControls();
         socket.emit('setGoal', document.getElementById('likeGoal').value);
@@ -908,11 +903,6 @@
       gift: '🎁 Regalo / Donador'
     };
 
-    let autoRules = [
-      { keys: 'que juego, qué juego, como se llama, cuál juego', reply: '{user}, estamos jugando {juego}' },
-      { keys: 'sala, contraseña, clave, id de sala, pass', reply: '{user}, la sala es {sala}' }
-    ];
-
     function cambiarTab(tab) {
       ['live', 'settings', 'overlays'].forEach(t => {
         const cap = t.charAt(0).toUpperCase() + t.slice(1);
@@ -958,11 +948,6 @@
       if (get('tv_vol')) document.getElementById('rngVol').value = get('tv_vol');
       if (get('tv_vel')) document.getElementById('rngVel').value = get('tv_vel');
       if (get('tv_alertVol')) document.getElementById('rngAlertVol').value = get('tv_alertVol');
-      if (get('tv_curGame')) document.getElementById('curGame').value = get('tv_curGame');
-      if (get('tv_curRoom')) document.getElementById('curRoom').value = get('tv_curRoom');
-      if (get('tv_rules')) {
-        try { autoRules = JSON.parse(get('tv_rules')); } catch (e) {}
-      }
       if (get('tv_aiConfig')) {
         try { aplicarAiConfig(JSON.parse(get('tv_aiConfig'))); } catch (e) {}
       }
@@ -972,7 +957,6 @@
       document.getElementById('lblAlertVol').textContent = `${Math.round(parseFloat(document.getElementById('rngAlertVol').value) * 100)}%`;
       actualizarEstadoTexto(`Desconectado · Usuario: ${document.getElementById('username').value.trim() || '-'}`);
       actualizarAudio();
-      renderRules();
       renderSoundsManager();
     }
 
@@ -1170,57 +1154,6 @@
       }
     }
 
-    /* ---------- RESPUESTAS AUTOMÁTICAS ---------- */
-    function renderRules() {
-      const el = document.getElementById('rulesList');
-      el.innerHTML = autoRules.map((r, i) => `
-        <div class="rule-item">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-            <label style="margin:0;">Palabras clave (separadas por coma):</label>
-            <button class="btn-del btn-small" onclick="borrarRegla(${i})">✕</button>
-          </div>
-          <input type="text" value="${r.keys.replace(/"/g, '&quot;')}" onchange="autoRules[${i}].keys=this.value;guardarAutoReplies()">
-          <label>Respuesta:</label>
-          <input type="text" value="${r.reply.replace(/"/g, '&quot;')}" onchange="autoRules[${i}].reply=this.value;guardarAutoReplies()">
-        </div>
-      `).join('');
-    }
-
-    function agregarRegla() {
-      autoRules.push({ keys: 'discord, redes', reply: '{user}, mira las redes en mi perfil' });
-      guardarAutoReplies();
-      renderRules();
-    }
-
-    function borrarRegla(i) {
-      autoRules.splice(i, 1);
-      guardarAutoReplies();
-      renderRules();
-    }
-
-    function guardarAutoReplies() {
-      localStorage.setItem('tv_curGame', document.getElementById('curGame').value.trim());
-      localStorage.setItem('tv_curRoom', document.getElementById('curRoom').value.trim());
-      localStorage.setItem('tv_rules', JSON.stringify(autoRules));
-      guardarEnNube(false);
-    }
-
-    function buscarRespuestaAuto(usuario, mensaje) {
-      const msgLower = mensaje.toLowerCase();
-      const juego = document.getElementById('curGame').value.trim() || 'este juego';
-      const sala = document.getElementById('curRoom').value.trim() || 'aún sin datos';
-      for (const r of autoRules) {
-        const keys = (r.keys || '').split(',').map(k => k.trim().toLowerCase()).filter(Boolean);
-        if (keys.some(k => msgLower.includes(k))) {
-          return r.reply
-            .replace(/\{user\}/gi, limpiarEmojis(usuario))
-            .replace(/\{juego\}/gi, juego)
-            .replace(/\{sala\}/gi, sala);
-        }
-      }
-      return null;
-    }
-
     /* ---------- EDITOR DE OVERLAYS ---------- */
     function actualizarLienzo() {
       asegurarDefaultsOv();
@@ -1247,7 +1180,7 @@
         const box = document.getElementById('drag_' + k);
         if (!box) return;
         box.style.display = it.show ? 'block' : 'none';
-        box.style.background = ovConfig.theme === 'minimal' ? 'transparent' : `rgba(15, 23, 42, ${op})`;
+        box.style.background = (k === 'camFrame' || ovConfig.theme === 'minimal') ? 'transparent' : `rgba(15, 23, 42, ${op})`;
         if (xEsDerecha(it.x)) {
           box.style.left = 'auto';
           box.style.right = Math.max(0, 100 - it.x) + '%';
@@ -1586,14 +1519,6 @@
 
       const badges = `${d.esMod ? '🛡️ ' : ''}${d.esSub ? '💎 ' : ''}${d.esSeguidor ? '⭐ ' : ''}`;
       agregarLog(`${badges}<b>${d.usuario}:</b> ${d.mensaje}`);
-
-      const auto = buscarRespuestaAuto(d.usuario, d.mensaje);
-      if (auto) {
-        agregarLog(`🤖 <b>Auto:</b> ${auto}`, 'reply');
-        socket.emit('triggerAutoReply', { usuario: d.usuario, texto: auto });
-        hablar(auto);
-        return;
-      }
 
       if (!document.getElementById('chkChat').checked) return;
       const who = document.getElementById('whoFilter').value;
