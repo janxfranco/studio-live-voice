@@ -62,6 +62,8 @@
     .status { text-align: center; font-size: 13px; color: #94a3b8; margin-top: 8px; }
     .section-title { font-weight: bold; margin-bottom: 10px; font-size: 15px; color: #e2e8f0; }
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+    @media (max-width: 520px) { .grid-3 { grid-template-columns: 1fr; } }
     .url-row { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
     .url-row input { margin: 0; font-size: 13px; padding: 8px 10px; }
     .sound-cat, .admin-item { background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 10px; margin-bottom: 8px; }
@@ -70,6 +72,14 @@
     .sound-item { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
     .sound-item input { margin: 0; padding: 6px 8px; font-size: 13px; }
     .cloud-badge { font-size: 11px; color: #4ade80; text-align: center; margin-top: 4px; min-height: 15px; }
+    .phrases-accordion { margin-top: 10px; background: #0f172a; border: 1px solid #334155; border-radius: 10px; overflow: hidden; }
+    .phrases-accordion summary { padding: 10px 12px; font-size: 13px; font-weight: bold; color: #38bdf8; cursor: pointer; user-select: none; list-style: none; display: flex; justify-content: space-between; align-items: center; }
+    .phrases-accordion summary::-webkit-details-marker { display: none; }
+    .phrases-body { padding: 10px; border-top: 1px solid #334155; }
+    .phrases-list { max-height: 240px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+    .phrase-item { display: flex; align-items: center; gap: 8px; background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 6px 8px; font-size: 12px; }
+    .phrase-item span { flex: 1; color: #e2e8f0; line-height: 1.3; }
+    .phrase-item.disabled span { opacity: 0.45; text-decoration: line-through; }
     #authScreen {
       max-width: 400px; margin: 40px auto; background: #1e293b; border: 1px solid #334155;
       border-radius: 16px; padding: 24px 20px; box-shadow: 0 12px 30px rgba(0,0,0,0.45);
@@ -286,41 +296,69 @@
         </div>
       </div>
 
-      <!-- APARTADO IA INDEPENDIENTE -->
+      <!-- RESPUESTAS RÁPIDAS Y SALUDOS ALEATORIOS (100% INSTANTÁNEO, SIN IA EXTERNA) -->
       <div class="card">
-        <div class="section-title">🤖 Inteligencia Artificial (Gemini)</div>
+        <div class="section-title">⚡ Respuestas Automáticas y Saludos (Instantáneo)</div>
         <div class="row">
-          <span><b>Activar IA</b> (interruptor general)</span>
-          <input type="checkbox" id="chkAiEnabled" onchange="guardarAiConfig()">
+          <span><b>Activar respuestas automáticas</b></span>
+          <input type="checkbox" id="chkArEnabled" checked onchange="guardarAutoReplyConfig()">
         </div>
         <div class="row">
-          <span>Responder preguntas del chat automáticamente</span>
-          <input type="checkbox" id="chkAiAutoReply" checked onchange="guardarAiConfig()">
+          <span>Responder juego / sala / clave en el chat</span>
+          <input type="checkbox" id="chkArChatReply" checked onchange="guardarAutoReplyConfig()">
         </div>
         <div class="row">
-          <span>Saludar a donadores / MVP al entrar</span>
-          <input type="checkbox" id="chkAiDonorGreet" checked onchange="guardarAiConfig()">
+          <span>Saludar a donadores / MVP con frase aleatoria</span>
+          <input type="checkbox" id="chkArDonorGreet" checked onchange="guardarAutoReplyConfig()">
         </div>
-        <div style="margin-top:10px;">
-          <label>Encabezado / Instrucciones para la IA (juego, sala, clave, idioma, tono):</label>
-          <textarea id="aiContext" style="min-height:80px;" placeholder="Ej: Estoy jugando Truckers of Europe 3. La sala es ColombiaVIP y la clave es 1234. Habla en español, tono amigable y responde en máximo 18 palabras." onchange="guardarAiConfig()"></textarea>
-          <label>Tiempo de espera entre respuestas IA (segundos):</label>
-          <input type="number" id="aiCooldownSec" value="15" min="5" max="120" onchange="guardarAiConfig()">
-          <div style="margin-top:12px;padding-top:10px;border-top:1px solid #334155;">
-          <label>🧪 Probador de IA (verifica si Gemini responde de verdad):</label>
-          <input type="text" id="aiTestInput" placeholder="Ej: ¿Qué juego estás jugando? o ¿Cuál es la clave?">
+
+        <div class="grid-3" style="margin-top:10px;">
+          <div>
+            <label>🎮 Nombre del juego:</label>
+            <input type="text" id="arGameName" placeholder="Ej. Truckers of Europe 3" onchange="guardarAutoReplyConfig()">
+          </div>
+          <div>
+            <label>🏠 Nombre de la sala:</label>
+            <input type="text" id="arRoomName" placeholder="Ej. ColombiaVIP" onchange="guardarAutoReplyConfig()">
+          </div>
+          <div>
+            <label>🔑 Clave:</label>
+            <input type="text" id="arRoomKey" placeholder="Ej. 1234" onchange="guardarAutoReplyConfig()">
+          </div>
+        </div>
+
+        <div style="margin-top:4px;">
+          <label>Tiempo mínimo entre respuestas automáticas (seg):</label>
+          <input type="number" id="arCooldownSec" value="8" min="2" max="120" onchange="guardarAutoReplyConfig()">
+        </div>
+
+        <!-- DESPLEGABLE COMPACTO PARA LAS 50 FRASES -->
+        <details class="phrases-accordion">
+          <summary>
+            <span>📝 Frases de saludo para donadores (<span id="activePhrasesCount">50</span> activas)</span>
+            <span style="color:#94a3b8;font-size:11px;">Tocar para abrir/cerrar ▼</span>
+          </summary>
+          <div class="phrases-body">
+            <div class="url-row" style="margin-top:0;">
+              <input type="text" id="newGreetPhrase" placeholder="Nueva frase (usa {usuario} para el nombre)">
+              <button class="btn-copy" onclick="agregarFraseSaludo()">+ Agregar</button>
+            </div>
+            <div class="phrases-list" id="greetPhrasesList"></div>
+          </div>
+        </details>
+
+        <!-- PROBADOR -->
+        <div style="margin-top:12px;padding-top:10px;border-top:1px solid #334155;">
+          <label>🧪 Probador rápido:</label>
+          <input type="text" id="arTestInput" placeholder="Ej: ¿Cuál es la clave? o ¿Qué juego es?">
           <div class="btn-row" style="margin-bottom:8px;">
-            <button class="btn-test btn-small" style="width:100%;" onclick="probarIa('pregunta')">🧪 Probar respuesta</button>
-            <button class="btn-skip btn-small" style="width:100%;" onclick="probarIa('saludo')">✨ Probar saludo</button>
+            <button class="btn-test btn-small" style="width:100%;" onclick="probarAutoReply('chat')">⚡ Probar respuesta</button>
+            <button class="btn-skip btn-small" style="width:100%;" onclick="probarAutoReply('saludo')">🎲 Probar saludo</button>
           </div>
-          <div id="aiTestResult" style="font-size:12px;background:#0f172a;border:1px solid #334155;border-radius:8px;padding:8px 10px;min-height:36px;color:#94a3b8;">
-            Escribe una pregunta y pulsa un botón para comprobar la IA.
+          <div id="arTestResult" style="font-size:12px;background:#0f172a;border:1px solid #334155;border-radius:8px;padding:8px 10px;min-height:36px;color:#94a3b8;">
+            Pulsa un botón para probar la respuesta instantánea o una frase aleatoria.
           </div>
         </div>
-        </div>
-        <p style="font-size:11px;color:#94a3b8;margin-top:4px;">
-          100% independiente del overlay. Requiere la variable <code>GEMINI_API_KEY</code> en Render.
-        </p>
       </div>
 
       <div class="card">
@@ -623,39 +661,123 @@
       }
     }
 
-    function recopilarAiConfig() {
+    /* ---------- RESPUESTAS AUTOMÁTICAS Y 50 FRASES ---------- */
+    let autoReplyConfig = {
+      enabled: true,
+      chatReplyEnabled: true,
+      donorGreetEnabled: true,
+      cooldownSec: 8,
+      gameName: '',
+      roomName: '',
+      roomKey: '',
+      greetPhrases: [],
+      disabledPhrases: []
+    };
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function renderGreetPhrases() {
+      const list = Array.isArray(autoReplyConfig.greetPhrases) ? autoReplyConfig.greetPhrases : [];
+      const disabled = new Set(Array.isArray(autoReplyConfig.disabledPhrases) ? autoReplyConfig.disabledPhrases : []);
+      const activeCount = list.filter(p => !disabled.has(p)).length;
+      const countEl = document.getElementById('activePhrasesCount');
+      if (countEl) countEl.textContent = activeCount;
+
+      const wrap = document.getElementById('greetPhrasesList');
+      if (!wrap) return;
+      if (!list.length) {
+        wrap.innerHTML = '<div style="font-size:12px;color:#64748b;text-align:center;padding:8px;">No hay frases cargadas.</div>';
+        return;
+      }
+      wrap.innerHTML = list.map((phrase, idx) => {
+        const isDisabled = disabled.has(phrase);
+        return `
+          <div class="phrase-item ${isDisabled ? 'disabled' : ''}">
+            <input type="checkbox" ${isDisabled ? '' : 'checked'} onchange="toggleFraseSaludo(${idx}, this.checked)">
+            <span>${escapeHtml(phrase)}</span>
+            <button class="btn-del btn-small" style="padding:3px 7px;font-size:11px;" onclick="borrarFraseSaludo(${idx})">🗑️</button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function toggleFraseSaludo(idx, checked) {
+      const phrase = autoReplyConfig.greetPhrases[idx];
+      if (!phrase) return;
+      const disabled = new Set(autoReplyConfig.disabledPhrases || []);
+      if (checked) disabled.delete(phrase);
+      else disabled.add(phrase);
+      autoReplyConfig.disabledPhrases = Array.from(disabled);
+      renderGreetPhrases();
+      guardarAutoReplyConfig();
+    }
+
+    function agregarFraseSaludo() {
+      const input = document.getElementById('newGreetPhrase');
+      const txt = input.value.trim();
+      if (!txt) return;
+      if (!Array.isArray(autoReplyConfig.greetPhrases)) autoReplyConfig.greetPhrases = [];
+      if (!autoReplyConfig.greetPhrases.includes(txt)) {
+        autoReplyConfig.greetPhrases.unshift(txt);
+      }
+      input.value = '';
+      renderGreetPhrases();
+      guardarAutoReplyConfig();
+    }
+
+    function borrarFraseSaludo(idx) {
+      const phrase = autoReplyConfig.greetPhrases[idx];
+      autoReplyConfig.greetPhrases.splice(idx, 1);
+      autoReplyConfig.disabledPhrases = (autoReplyConfig.disabledPhrases || []).filter(p => p !== phrase);
+      renderGreetPhrases();
+      guardarAutoReplyConfig();
+    }
+
+    function recopilarAutoReplyConfig() {
       return {
-        enabled: document.getElementById('chkAiEnabled').checked,
-        autoReplyEnabled: document.getElementById('chkAiAutoReply').checked,
-        donorGreetEnabled: document.getElementById('chkAiDonorGreet').checked,
-        cooldownSec: Math.max(5, Math.min(120, parseInt(document.getElementById('aiCooldownSec').value, 10) || 15)),
-        context: document.getElementById('aiContext').value.trim()
+        enabled: document.getElementById('chkArEnabled').checked,
+        chatReplyEnabled: document.getElementById('chkArChatReply').checked,
+        donorGreetEnabled: document.getElementById('chkArDonorGreet').checked,
+        cooldownSec: Math.max(2, Math.min(120, parseInt(document.getElementById('arCooldownSec').value, 10) || 8)),
+        gameName: document.getElementById('arGameName').value.trim(),
+        roomName: document.getElementById('arRoomName').value.trim(),
+        roomKey: document.getElementById('arRoomKey').value.trim(),
+        greetPhrases: autoReplyConfig.greetPhrases || [],
+        disabledPhrases: autoReplyConfig.disabledPhrases || []
       };
     }
 
-    function aplicarAiConfig(cfg) {
+    function aplicarAutoReplyConfig(cfg) {
       if (!cfg) return;
-      if (typeof cfg.enabled === 'boolean') document.getElementById('chkAiEnabled').checked = cfg.enabled;
-      if (typeof cfg.autoReplyEnabled === 'boolean') document.getElementById('chkAiAutoReply').checked = cfg.autoReplyEnabled;
-      if (typeof cfg.donorGreetEnabled === 'boolean') document.getElementById('chkAiDonorGreet').checked = cfg.donorGreetEnabled;
-      if (cfg.cooldownSec !== undefined) document.getElementById('aiCooldownSec').value = cfg.cooldownSec;
-      if (cfg.context !== undefined) document.getElementById('aiContext').value = cfg.context;
+      autoReplyConfig = { ...autoReplyConfig, ...cfg };
+      if (typeof cfg.enabled === 'boolean') document.getElementById('chkArEnabled').checked = cfg.enabled;
+      if (typeof cfg.chatReplyEnabled === 'boolean') document.getElementById('chkArChatReply').checked = cfg.chatReplyEnabled;
+      if (typeof cfg.donorGreetEnabled === 'boolean') document.getElementById('chkArDonorGreet').checked = cfg.donorGreetEnabled;
+      if (cfg.cooldownSec !== undefined) document.getElementById('arCooldownSec').value = cfg.cooldownSec;
+      if (cfg.gameName !== undefined) document.getElementById('arGameName').value = cfg.gameName;
+      if (cfg.roomName !== undefined) document.getElementById('arRoomName').value = cfg.roomName;
+      if (cfg.roomKey !== undefined) document.getElementById('arRoomKey').value = cfg.roomKey;
+      renderGreetPhrases();
     }
 
-    function guardarAiConfig() {
-      const aiCfg = recopilarAiConfig();
-      localStorage.setItem('tv_aiConfig', JSON.stringify(aiCfg));
-      socket.emit('saveAiConfig', aiCfg);
+    function guardarAutoReplyConfig() {
+      const cfg = recopilarAutoReplyConfig();
+      autoReplyConfig = cfg;
+      localStorage.setItem('tv_autoReplyConfig', JSON.stringify(cfg));
+      socket.emit('saveAutoReplyConfig', cfg);
       guardarEnNube(false);
     }
-    function probarIa(modo) {
-      const box = document.getElementById('aiTestResult');
-      const texto = document.getElementById('aiTestInput').value.trim() || '¿Qué juego estás jugando?';
-      const context = document.getElementById('aiContext').value.trim();
+
+    function probarAutoReply(modo) {
+      const box = document.getElementById('arTestResult');
+      const texto = document.getElementById('arTestInput').value.trim() || '¿Cuál es la clave de la sala?';
       box.style.color = '#cbd5e1';
       box.style.borderColor = '#334155';
-      box.textContent = '⏳ Consultando a Gemini...';
-      socket.emit('testAi', { modo, texto, context, usuario: 'EspectadorPrueba' });
+      box.textContent = '⏳ Probando...';
+      socket.emit('saveAutoReplyConfig', recopilarAutoReplyConfig());
+      socket.emit('testAutoReply', { modo, texto, usuario: 'EspectadorPrueba' });
     }
 
     function recopilarSettings() {
@@ -673,7 +795,7 @@
         blockedUsers: document.getElementById('blockedUsers').value,
         readMode: document.getElementById('readMode').value,
         whoFilter: document.getElementById('whoFilter').value,
-        aiConfig: recopilarAiConfig(),
+        autoReplyConfig: recopilarAutoReplyConfig(),
         chkChat: document.getElementById('chkChat').checked,
         chkFollow: document.getElementById('chkFollow').checked,
         chkShare: document.getElementById('chkShare').checked,
@@ -729,9 +851,9 @@
         if (s.blockedUsers !== undefined) document.getElementById('blockedUsers').value = s.blockedUsers;
         if (s.readMode) document.getElementById('readMode').value = s.readMode;
         if (s.whoFilter) document.getElementById('whoFilter').value = s.whoFilter;
-        if (data.ai_config || s.aiConfig) {
-          aplicarAiConfig(data.ai_config || s.aiConfig);
-          socket.emit('saveAiConfig', recopilarAiConfig());
+        if (data.auto_reply_config || s.autoReplyConfig) {
+          aplicarAutoReplyConfig(data.auto_reply_config || s.autoReplyConfig);
+          socket.emit('saveAutoReplyConfig', recopilarAutoReplyConfig());
         }
         ['chkChat','chkFollow','chkShare','chkGift','chkFirstTap','chkSpam','chkLinks'].forEach(id => {
           if (typeof s[id] === 'boolean') document.getElementById(id).checked = s[id];
@@ -968,8 +1090,8 @@
       if (get('tv_vol')) document.getElementById('rngVol').value = get('tv_vol');
       if (get('tv_vel')) document.getElementById('rngVel').value = get('tv_vel');
       if (get('tv_alertVol')) document.getElementById('rngAlertVol').value = get('tv_alertVol');
-      if (get('tv_aiConfig')) {
-        try { aplicarAiConfig(JSON.parse(get('tv_aiConfig'))); } catch (e) {}
+      if (get('tv_autoReplyConfig')) {
+        try { aplicarAutoReplyConfig(JSON.parse(get('tv_autoReplyConfig'))); } catch (e) {}
       }
       ['chkChat', 'chkFollow', 'chkShare', 'chkGift', 'chkFirstTap', 'chkSpam', 'chkLinks'].forEach(id => {
         if (get(`tv_${id}`) !== null) document.getElementById(id).checked = get(`tv_${id}`) === 'true';
@@ -1495,18 +1617,18 @@
       actualizarLienzo();
       renderOvControls();
     });
-    socket.on('aiConfig', cfg => aplicarAiConfig(cfg));
-    socket.on('testAiResult', d => {
-      const box = document.getElementById('aiTestResult');
+    socket.on('autoReplyConfig', cfg => aplicarAutoReplyConfig(cfg));
+    socket.on('testAutoReplyResult', d => {
+      const box = document.getElementById('arTestResult');
       if (d.ok) {
         box.style.color = '#4ade80';
         box.style.borderColor = '#22c55e';
-        box.innerHTML = `✅ <b>Gemini respondió (${d.modo === 'saludo' ? 'Saludo' : 'Chat'}):</b><br>${d.texto}`;
+        box.innerHTML = `✅ <b>${d.modo === 'saludo' ? 'Saludo aleatorio' : 'Respuesta instantánea'}:</b><br>${escapeHtml(d.texto)}`;
         hablar(d.texto);
       } else {
         box.style.color = '#f87171';
         box.style.borderColor = '#ef4444';
-        box.innerHTML = `❌ <b>Gemini falló:</b> ${d.error || 'Error desconocido'}`;
+        box.innerHTML = `❌ ${escapeHtml(d.error || 'No se pudo probar.')}`;
       }
     });
     socket.on('globalVolume', v => {
@@ -1537,11 +1659,11 @@
     });
 
     socket.on('autoReply', d => {
-      if (d?.tipo === 'ia_saludo') {
-        agregarLog(`✨ <b>IA (Donador):</b> ${d.texto}`, 'ai-reply');
+      if (d?.tipo === 'saludo_donador') {
+        agregarLog(`✨ <b>Saludo (Donador):</b> ${d.texto}`, 'ai-reply');
         hablar(d.texto);
-      } else if (d?.tipo === 'ia_respuesta') {
-        agregarLog(`🤖 <b>IA:</b> ${d.texto}`, 'ai-reply');
+      } else if (d?.tipo === 'respuesta_rapida') {
+        agregarLog(`⚡ <b>Respuesta:</b> ${d.texto}`, 'ai-reply');
         hablar(d.texto);
       }
     });
