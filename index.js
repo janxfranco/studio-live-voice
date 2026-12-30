@@ -92,10 +92,11 @@ function getDefaultAiConfig() {
 }
 
 // ==================== LLAMADA LIGERA A GEMINI (CON LOGS CLAROS) ====================
-async function askGemini(promptText) {
+async function askGemini(promptText, extraPrompt) {
+    const finalPrompt = extraPrompt ? `${promptText}\n\n${extraPrompt}` : promptText;
     if (!GEMINI_API_KEY) {
         console.warn('⚠️ askGemini cancelado: falta GEMINI_API_KEY en Render.');
-        return null;
+        throw new Error('Falta GEMINI_API_KEY en las variables de entorno de Render.');
     }
     try {
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
@@ -103,28 +104,28 @@ async function askGemini(promptText) {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-                contents: [{ parts: [{ text: promptText }] }],
+                contents: [{ parts: [{ text: finalPrompt }] }],
                 generationConfig: {
-                    temperature: 0.7,
-                    maxOutputTokens: 80
+                    temperature: 0.9,
+                    maxOutputTokens: 120
                 }
             })
         });
         if (!response.ok) {
             const errBody = await response.text().catch(() => '');
-            console.error(`⚠️ Error Gemini HTTP ${response.status}:`, errBody.slice(0, 250));
-            return null;
+            const msg = `Error Gemini HTTP ${response.status}: ${errBody.slice(0, 250)}`;
+            console.error('⚠️', msg);
+            throw new Error(msg);
         }
         const data = await response.json();
         const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
         const clean = text.replace(/\n+/g, ' ').trim();
         return clean || null;
     } catch (e) {
-        console.error('⚠️ Error de red llamando a Gemini:', e.message);
-        return null;
+        console.error('⚠️ Error llamando a Gemini:', e.message);
+        throw e;
     }
 }
-
 // ==================== SALAS AISLADAS POR USUARIO (MULTI-TENANT) ====================
 const rooms = new Map();
 
@@ -1064,6 +1065,48 @@ io.on('connection', (socket) => {
             cooldownSec: Math.max(5, Math.min(120, Number(cfg.cooldownSec) || 15))
         };
         io.to(roomId).emit('aiConfig', room.aiConfig);
+    });
+    socket.on('testAi', async (payload) => {
+        const modo = payload && payload.modo === 'saludo' ? 'saludo' : 'pregunta';
+        const texto = (payload && payload.texto ? String(payload.texto) : '¿Qué juego estás jugando?').trim();
+        const context = (payload && payload.context ? String(payload.context) : '').trim();
+        const usuario = (payload && payload.usuario ? String(payload.usuario) : 'EspectadorPrueba').trim();
+
+        const roomId = socket.data.roomId;
+        const room = roomId ? getRoom(roomId) : null;
+        const finalContext = context || (room && room.aiConfig ? room.aiConfig.context : '');
+
+        if (!process.env.GEMINI_API_KEY) {
+            socket.emit('testAiResult', {
+                ok: false,
+                modo,
+                error: 'No se encontró GEMINI_API_KEY en las variables de entorno de Render.'
+            });
+            return;
+        }
+
+        try {
+            const prompt = modo === 'saludo'
+                ? `Saluda de forma natural, corta y alegre a ${usuario}, quien acaba de entrar o enviar un regalo en el live. No uses comillas ni emojis.`
+                : `Un espectador llamado ${usuario} pregunta en el chat: "${texto}". Responde en español, natural, directo y sin repetir frases. Máximo 20 palabras, sin comillas ni emojis.`;
+
+            const respuesta = await askGemini(finalContext, prompt);
+            if (!respuesta) {
+                socket.emit('testAiResult', {
+                    ok: false,
+                    modo,
+                    error: 'Gemini no devolvió texto (revisa si tu API key es válida o si se agotó la cuota).'
+                });
+                return;
+            }
+            socket.emit('testAiResult', { ok: true, modo, texto: respuesta });
+        } catch (err) {
+            socket.emit('testAiResult', {
+                ok: false,
+                modo,
+                error: err && err.message ? err.message : String(err)
+            });
+        }
     });
 
     socket.on('triggerTestAlert', () => {
