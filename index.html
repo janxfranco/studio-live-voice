@@ -306,6 +306,17 @@
           <textarea id="aiContext" style="min-height:80px;" placeholder="Ej: Estoy jugando Truckers of Europe 3. La sala es ColombiaVIP y la clave es 1234. Habla en español, tono amigable y responde en máximo 18 palabras." onchange="guardarAiConfig()"></textarea>
           <label>Tiempo de espera entre respuestas IA (segundos):</label>
           <input type="number" id="aiCooldownSec" value="15" min="5" max="120" onchange="guardarAiConfig()">
+          <div style="margin-top:12px;padding-top:10px;border-top:1px solid #334155;">
+          <label>🧪 Probador de IA (verifica si Gemini responde de verdad):</label>
+          <input type="text" id="aiTestInput" placeholder="Ej: ¿Qué juego estás jugando? o ¿Cuál es la clave?">
+          <div class="btn-row" style="margin-bottom:8px;">
+            <button class="btn-test btn-small" style="width:100%;" onclick="probarIa('pregunta')">🧪 Probar respuesta</button>
+            <button class="btn-skip btn-small" style="width:100%;" onclick="probarIa('saludo')">✨ Probar saludo</button>
+          </div>
+          <div id="aiTestResult" style="font-size:12px;background:#0f172a;border:1px solid #334155;border-radius:8px;padding:8px 10px;min-height:36px;color:#94a3b8;">
+            Escribe una pregunta y pulsa un botón para comprobar la IA.
+          </div>
+        </div>
         </div>
         <p style="font-size:11px;color:#94a3b8;margin-top:4px;">
           100% independiente del overlay. Requiere la variable <code>GEMINI_API_KEY</code> en Render.
@@ -636,6 +647,15 @@
       localStorage.setItem('tv_aiConfig', JSON.stringify(aiCfg));
       socket.emit('saveAiConfig', aiCfg);
       guardarEnNube(false);
+    }
+    function probarIa(modo) {
+      const box = document.getElementById('aiTestResult');
+      const texto = document.getElementById('aiTestInput').value.trim() || '¿Qué juego estás jugando?';
+      const context = document.getElementById('aiContext').value.trim();
+      box.style.color = '#cbd5e1';
+      box.style.borderColor = '#334155';
+      box.textContent = '⏳ Consultando a Gemini...';
+      socket.emit('testAi', { modo, texto, context, usuario: 'EspectadorPrueba' });
     }
 
     function recopilarSettings() {
@@ -1476,6 +1496,19 @@
       renderOvControls();
     });
     socket.on('aiConfig', cfg => aplicarAiConfig(cfg));
+    socket.on('testAiResult', d => {
+      const box = document.getElementById('aiTestResult');
+      if (d.ok) {
+        box.style.color = '#4ade80';
+        box.style.borderColor = '#22c55e';
+        box.innerHTML = `✅ <b>Gemini respondió (${d.modo === 'saludo' ? 'Saludo' : 'Chat'}):</b><br>${d.texto}`;
+        hablar(d.texto);
+      } else {
+        box.style.color = '#f87171';
+        box.style.borderColor = '#ef4444';
+        box.innerHTML = `❌ <b>Gemini falló:</b> ${d.error || 'Error desconocido'}`;
+      }
+    });
     socket.on('globalVolume', v => {
       globalVol = Number(v);
       document.getElementById('rngGlobalVol').value = globalVol;
