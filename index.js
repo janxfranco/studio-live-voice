@@ -18,8 +18,6 @@ app.use(express.json({ limit: '15mb' }));
 // Conexión a Supabase usando las variables de entorno en Railway/Render
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY;
-const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || '').trim();
-const GEMINI_MODEL = (process.env.GEMINI_MODEL || 'gemini-3.8-flash').trim();
 
 const supabase = (SUPABASE_URL && SUPABASE_ANON_KEY)
     ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
@@ -29,12 +27,6 @@ if (supabase) {
     console.log('✅ Supabase conectado correctamente');
 } else {
     console.warn('⚠️ Faltan SUPABASE_URL o SUPABASE_ANON_KEY en las variables de entorno');
-}
-
-if (GEMINI_API_KEY) {
-    console.log(`✅ IA Gemini configurada correctamente (modelo: ${GEMINI_MODEL})`);
-} else {
-    console.warn('⚠️ GEMINI_API_KEY no definida (la IA no podrá responder preguntas hasta que agregues la clave)');
 }
 
 const SOUNDS_DIR = path.join(__dirname, 'sonidos');
@@ -81,51 +73,122 @@ function getDefaultOverlayConfig() {
     };
 }
 
-function getDefaultAiConfig() {
+// ==================== 50 FRASES DE AGRADECIMIENTO PARA DONADORES / MVP ====================
+const DEFAULT_GREET_PHRASES = [
+    '¡Qué alegría verte de vuelta, {usuario}! Gracias por apoyar siempre el live.',
+    '¡Bienvenido {usuario}! Un crack por estar aquí acompañándonos.',
+    '¡Gracias por pasarte, {usuario}! Tu apoyo hace que el directo sea mucho mejor.',
+    '¡Llegó {usuario}! Gracias por estar presente y por toda la buena energía.',
+    '¡Qué grande {usuario}! Gracias por tus donaciones y por no perderte el stream.',
+    '¡Bienvenido a casa, {usuario}! Pásala genial en el directo de hoy.',
+    '¡Gracias de corazón, {usuario}! Siempre es un gusto tenerte en el chat.',
+    '¡Ey {usuario}, qué bueno verte por aquí! Gracias por ser parte de la comunidad.',
+    '¡Muchísimas gracias por tu apoyo constante, {usuario}! Eres un verdadero MVP.',
+    '¡Un saludo enorme para {usuario}! Gracias por llegar a romperla en el live.',
+    '¡Qué crack que volviste, {usuario}! Ponte cómodo que esto apenas empieza.',
+    '¡Gracias por entrar, {usuario}! Tu apoyo ayuda muchísimo a seguir creciendo.',
+    '¡Qué honor tenerte aquí de nuevo, {usuario}! Mil gracias por tanto cariño.',
+    '¡Llegó una leyenda del canal! Bienvenido, {usuario}, gracias por todo.',
+    '¡Qué bueno tenerte en el chat, {usuario}! Eres clave en esta comunidad.',
+    '¡Hola {usuario}! Gracias por regresar y por tu gran apoyo al canal.',
+    '¡Siempre es un placer verte por aquí, {usuario}! Gracias por sumar buena vibra.',
+    '¡Se prendió el live porque llegó {usuario}! Gracias por apoyar siempre.',
+    '¡Qué alegría saludarte, {usuario}! Tus aportes significan muchísimo.',
+    '¡Bienvenido de nuevo, {usuario}! Gracias por confiar en este espacio.',
+    '¡Eres un grande, {usuario}! Gracias por estar firme en cada directo.',
+    '¡Saludos especiales para {usuario}! Tu apoyo nos motiva a seguir mejorando.',
+    '¡Qué sorpresa tan buena, {usuario}! Gracias por llegar y apoyar el stream.',
+    '¡Aquí está nuestro crack, {usuario}! Gracias por cada detalle en el live.',
+    '¡Gracias por volver, {usuario}! La sala se pone mejor cuando estás aquí.',
+    '¡Qué gusto verte conectado, {usuario}! Gracias por apoyar este proyecto.',
+    '¡Un aplauso para {usuario} que acaba de llegar! Gracias por todo tu apoyo.',
+    '¡Bienvenido, {usuario}! Gracias por hacer que cada directo valga la pena.',
+    '¡Hola {usuario}, qué bueno que llegaste! Eres parte fundamental del canal.',
+    '¡Gracias infinitas, {usuario}! Siempre te recibimos con los brazos abiertos.',
+    '¡Qué nivel tenerte aquí, {usuario}! Gracias por tus donaciones y buena energía.',
+    '¡Llegó el MVP {usuario}! Ponte cómodo y disfruta del directo.',
+    '¡Gracias por nunca fallar, {usuario}! Tu apoyo no pasa desapercibido.',
+    '¡Qué bacano verte por acá, {usuario}! Gracias por la buena onda de siempre.',
+    '¡Bienvenido a la partida, {usuario}! Gracias por respaldar este canal.',
+    '¡Mil gracias por estar presente, {usuario}! Gente como tú hace grande el live.',
+    '¡Saludos de oro para {usuario}! Gracias por acompañarnos un día más.',
+    '¡Qué alegría que estés aquí, {usuario}! Tu apoyo nos impulsa muchísimo.',
+    '¡Ya llegó {usuario}! Gracias por estar siempre al pie del cañón.',
+    '¡Gracias por tomarte el tiempo de entrar, {usuario}! Eres un crack total.',
+    '¡Qué bueno contar contigo, {usuario}! Gracias por toda tu generosidad.',
+    '¡Bienvenido otra vez, {usuario}! Aquí siempre tienes tu lugar reservado.',
+    '¡Un fuerte abrazo virtual para {usuario}! Gracias por tu apoyo incondicional.',
+    '¡Qué placer verte en la lista de hoy, {usuario}! Mil gracias por estar aquí.',
+    '¡Llegó la buena energía con {usuario}! Gracias por apoyar tanto al canal.',
+    '¡Eres top, {usuario}! Gracias por entrar y acompañarnos en este directo.',
+    '¡Qué lujo tenerte de vuelta, {usuario}! Gracias por cada aporte y mensaje.',
+    '¡Hola, crack! Bienvenido {usuario}, gracias por hacer crecer esta familia.',
+    '¡Gracias por llegar, {usuario}! Que disfrutes muchísimo el directo de hoy.',
+    '¡Siempre agradecidos contigo, {usuario}! Qué bueno tenerte en el live.'
+];
+
+function getDefaultAutoReplyConfig() {
     return {
-        enabled: false,
-        autoReplyEnabled: true,
+        enabled: true,
+        chatReplyEnabled: true,
         donorGreetEnabled: true,
-        cooldownSec: 15,
-        context: 'Responde en español, tono cálido y amigable, en máximo 18 palabras.'
+        cooldownSec: 8,
+        gameName: '',
+        roomName: '',
+        roomKey: '',
+        greetPhrases: [...DEFAULT_GREET_PHRASES],
+        disabledPhrases: []
     };
 }
 
-// ==================== LLAMADA LIGERA A GEMINI (CON LOGS CLAROS) ====================
-async function askGemini(promptText, extraPrompt) {
-    const finalPrompt = extraPrompt ? `${promptText}\n\n${extraPrompt}` : promptText;
-    if (!GEMINI_API_KEY) {
-        console.warn('⚠️ askGemini cancelado: falta GEMINI_API_KEY en Render.');
-        throw new Error('Falta GEMINI_API_KEY en las variables de entorno de Render.');
+function pickRandomGreetPhrase(room, usuario) {
+    const cfg = room.autoReplyConfig || getDefaultAutoReplyConfig();
+    const all = Array.isArray(cfg.greetPhrases) && cfg.greetPhrases.length
+        ? cfg.greetPhrases
+        : DEFAULT_GREET_PHRASES;
+    const disabled = new Set(Array.isArray(cfg.disabledPhrases) ? cfg.disabledPhrases : []);
+    const active = all.filter(p => p && p.trim() && !disabled.has(p));
+
+    const pool = active.length ? active : DEFAULT_GREET_PHRASES;
+    let idx = Math.floor(Math.random() * pool.length);
+    if (pool.length > 1 && idx === room.lastGreetIndex) {
+        idx = (idx + 1 + Math.floor(Math.random() * (pool.length - 1))) % pool.length;
     }
-    try {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
-        const response = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                contents: [{ parts: [{ text: finalPrompt }] }],
-                generationConfig: {
-                    temperature: 0.9,
-                    maxOutputTokens: 120
-                }
-            })
-        });
-        if (!response.ok) {
-            const errBody = await response.text().catch(() => '');
-            const msg = `Error Gemini HTTP ${response.status}: ${errBody.slice(0, 250)}`;
-            console.error('⚠️', msg);
-            throw new Error(msg);
-        }
-        const data = await response.json();
-        const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-        const clean = text.replace(/\n+/g, ' ').trim();
-        return clean || null;
-    } catch (e) {
-        console.error('⚠️ Error llamando a Gemini:', e.message);
-        throw e;
-    }
+    room.lastGreetIndex = idx;
+    const template = pool[idx];
+    return template.replace(/\{usuario\}/gi, usuario);
 }
+
+function buildQuickChatReply(cfg, mensaje) {
+    const msg = String(mensaje || '').toLowerCase();
+    const game = (cfg.gameName || '').trim();
+    const sala = (cfg.roomName || '').trim();
+    const clave = (cfg.roomKey || '').trim();
+
+    const pideClave = /\b(clave|contraseña|pass|password|pin|código|codigo)\b/i.test(msg);
+    const pideSala = /\b(sala|server|servidor|room|mesa|partida|unirme|entrar|entro)\b/i.test(msg);
+    const pideJuego = /\b(juego|jugando|llama|nombre del juego|game)\b/i.test(msg);
+
+    if (!pideClave && !pideSala && !pideJuego) return null;
+
+    if (pideClave && clave) {
+        return sala
+            ? `La sala es ${sala} y la clave es ${clave}.`
+            : `La clave de la sala es ${clave}.`;
+    }
+    if (pideSala && sala) {
+        return clave
+            ? `La sala se llama ${sala} y la clave es ${clave}.`
+            : `La sala se llama ${sala}.`;
+    }
+    if (pideJuego && game) {
+        if (sala && clave) return `Estamos jugando ${game}. Sala: ${sala}, clave: ${clave}.`;
+        if (sala) return `Estamos jugando ${game}. Sala: ${sala}.`;
+        return `Estamos jugando ${game}.`;
+    }
+    return null;
+}
+
 // ==================== SALAS AISLADAS POR USUARIO (MULTI-TENANT) ====================
 const rooms = new Map();
 
@@ -137,11 +200,12 @@ function getRoom(roomId) {
             roomId: id,
             connection: null,
             overlayConfig: getDefaultOverlayConfig(),
-            aiConfig: getDefaultAiConfig(),
+            autoReplyConfig: getDefaultAutoReplyConfig(),
             knownDonors: {},
             greetedDonors: new Set(),
-            lastAiReplyAt: 0,
-            lastAiGreetAt: 0,
+            lastGreetIndex: -1,
+            lastChatReplyAt: 0,
+            lastGreetAt: 0,
             totalLikes: 0,
             totalCoins: 0,
             likeGoal: 1000,
@@ -302,8 +366,11 @@ app.get('/api/config', async (req, res) => {
         if (data?.global_volume !== undefined && data.global_volume !== null) {
             room.globalVolume = Number(data.global_volume);
         }
-        if (data?.settings?.aiConfig) {
-            room.aiConfig = { ...getDefaultAiConfig(), ...data.settings.aiConfig };
+        if (data?.settings?.autoReplyConfig) {
+            room.autoReplyConfig = {
+                ...getDefaultAutoReplyConfig(),
+                ...data.settings.autoReplyConfig
+            };
         }
         if (data?.settings?.knownDonors && typeof data.settings.knownDonors === 'object') {
             room.knownDonors = data.settings.knownDonors;
@@ -313,7 +380,7 @@ app.get('/api/config', async (req, res) => {
             ok: true,
             settings: data?.settings || {},
             overlay_config: data?.overlay_config || room.overlayConfig,
-            ai_config: room.aiConfig,
+            auto_reply_config: room.autoReplyConfig,
             global_volume: room.globalVolume
         });
     } catch (err) {
@@ -333,9 +400,12 @@ app.post('/api/config', async (req, res) => {
     };
     if (settings !== undefined) {
         payload.settings = settings;
-        if (settings.aiConfig) {
-            room.aiConfig = { ...getDefaultAiConfig(), ...settings.aiConfig };
-            io.to(user.id).emit('aiConfig', room.aiConfig);
+        if (settings.autoReplyConfig) {
+            room.autoReplyConfig = {
+                ...getDefaultAutoReplyConfig(),
+                ...settings.autoReplyConfig
+            };
+            io.to(user.id).emit('autoReplyConfig', room.autoReplyConfig);
         }
         if (settings.knownDonors && typeof settings.knownDonors === 'object') {
             room.knownDonors = { ...room.knownDonors, ...settings.knownDonors };
@@ -358,7 +428,7 @@ app.post('/api/config', async (req, res) => {
             .from('bot_configs')
             .upsert(payload, { onConflict: 'owner_id' });
         if (error) return res.status(500).json({ error: error.message });
-        res.json({ ok: true, global_volume: room.globalVolume, ai_config: room.aiConfig });
+        res.json({ ok: true, global_volume: room.globalVolume, auto_reply_config: room.autoReplyConfig });
     } catch (err) {
         res.status(500).json({ error: err.message });
     }
@@ -1041,7 +1111,7 @@ io.on('connection', (socket) => {
         const room = getRoom(cleanRoomId);
         emitStats(cleanRoomId);
         socket.emit('overlayConfig', room.overlayConfig);
-        socket.emit('aiConfig', room.aiConfig);
+        socket.emit('autoReplyConfig', room.autoReplyConfig);
         socket.emit('soundsUpdated', soundsConfig);
         socket.emit('globalVolume', room.globalVolume);
     });
@@ -1054,59 +1124,42 @@ io.on('connection', (socket) => {
         io.to(roomId).emit('overlayConfig', room.overlayConfig);
     });
 
-    socket.on('saveAiConfig', (cfg) => {
+    socket.on('saveAutoReplyConfig', (cfg) => {
         const roomId = socket.data.roomId;
         if (!roomId || !cfg || typeof cfg !== 'object') return;
         const room = getRoom(roomId);
-        room.aiConfig = {
-            ...getDefaultAiConfig(),
-            ...room.aiConfig,
+        room.autoReplyConfig = {
+            ...getDefaultAutoReplyConfig(),
+            ...room.autoReplyConfig,
             ...cfg,
-            cooldownSec: Math.max(5, Math.min(120, Number(cfg.cooldownSec) || 15))
+            cooldownSec: Math.max(2, Math.min(120, Number(cfg.cooldownSec) || 8))
         };
-        io.to(roomId).emit('aiConfig', room.aiConfig);
+        io.to(roomId).emit('autoReplyConfig', room.autoReplyConfig);
     });
-    socket.on('testAi', async (payload) => {
-        const modo = payload && payload.modo === 'saludo' ? 'saludo' : 'pregunta';
-        const texto = (payload && payload.texto ? String(payload.texto) : '¿Qué juego estás jugando?').trim();
-        const context = (payload && payload.context ? String(payload.context) : '').trim();
+
+    socket.on('testAutoReply', (payload) => {
+        const roomId = socket.data.roomId;
+        const room = roomId ? getRoom(roomId) : { autoReplyConfig: getDefaultAutoReplyConfig(), lastGreetIndex: -1 };
+        const modo = payload && payload.modo === 'saludo' ? 'saludo' : 'chat';
         const usuario = (payload && payload.usuario ? String(payload.usuario) : 'EspectadorPrueba').trim();
 
-        const roomId = socket.data.roomId;
-        const room = roomId ? getRoom(roomId) : null;
-        const finalContext = context || (room && room.aiConfig ? room.aiConfig.context : '');
-
-        if (!process.env.GEMINI_API_KEY) {
-            socket.emit('testAiResult', {
-                ok: false,
-                modo,
-                error: 'No se encontró GEMINI_API_KEY en las variables de entorno de Render.'
-            });
+        if (modo === 'saludo') {
+            const texto = pickRandomGreetPhrase(room, usuario);
+            socket.emit('testAutoReplyResult', { ok: true, modo, texto });
             return;
         }
 
-        try {
-            const prompt = modo === 'saludo'
-                ? `Saluda de forma natural, corta y alegre a ${usuario}, quien acaba de entrar o enviar un regalo en el live. No uses comillas ni emojis.`
-                : `Un espectador llamado ${usuario} pregunta en el chat: "${texto}". Responde en español, natural, directo y sin repetir frases. Máximo 20 palabras, sin comillas ni emojis.`;
-
-            const respuesta = await askGemini(finalContext, prompt);
-            if (!respuesta) {
-                socket.emit('testAiResult', {
-                    ok: false,
-                    modo,
-                    error: 'Gemini no devolvió texto (revisa si tu API key es válida o si se agotó la cuota).'
-                });
-                return;
-            }
-            socket.emit('testAiResult', { ok: true, modo, texto: respuesta });
-        } catch (err) {
-            socket.emit('testAiResult', {
+        const pregunta = (payload && payload.texto ? String(payload.texto) : '¿Cuál es la clave de la sala?').trim();
+        const respuesta = buildQuickChatReply(room.autoReplyConfig, pregunta);
+        if (!respuesta) {
+            socket.emit('testAutoReplyResult', {
                 ok: false,
                 modo,
-                error: err && err.message ? err.message : String(err)
+                error: 'Llena al menos el nombre del juego, la sala o la clave, y pregunta por alguno de esos tres.'
             });
+            return;
         }
+        socket.emit('testAutoReplyResult', { ok: true, modo, texto: respuesta });
     });
 
     socket.on('triggerTestAlert', () => {
@@ -1205,8 +1258,8 @@ io.on('connection', (socket) => {
             console.error(`[${roomId}] Error:`, err.message);
         });
 
-        // Evento de entrada: suma al total de espectadores únicos + saludo cálido IA a donadores
-        conn.on('member', async (data) => {
+        // Evento de entrada: suma al total de espectadores únicos + saludo aleatorio instantáneo a donadores/MVP
+        conn.on('member', (data) => {
             const uniqueId = String(data?.user?.uniqueId || data?.uniqueId || data?.user?.nickname || '').trim();
             const usuario = data?.user?.nickname || uniqueId || 'Alguien';
             if (uniqueId) {
@@ -1214,25 +1267,20 @@ io.on('connection', (socket) => {
                 emitStats(roomId);
             }
 
-            if (!room.aiConfig.enabled || !room.aiConfig.donorGreetEnabled) return;
+            if (!room.autoReplyConfig.enabled || !room.autoReplyConfig.donorGreetEnabled) return;
             const totalDonated = (room.coinsByUser[usuario] || 0) + (room.knownDonors[usuario] || 0);
             if (totalDonated <= 0) return;
             if (room.greetedDonors.has(usuario)) return;
 
             const now = Date.now();
-            const cooldownMs = (Number(room.aiConfig.cooldownSec) || 15) * 1000;
-            if (now - room.lastAiGreetAt < cooldownMs) return;
+            const cooldownMs = (Number(room.autoReplyConfig.cooldownSec) || 8) * 1000;
+            if (now - room.lastGreetAt < cooldownMs) return;
 
             room.greetedDonors.add(usuario);
-            room.lastAiGreetAt = now;
+            room.lastGreetAt = now;
 
-            const prompt = `Eres el asistente de un Live de TikTok. ${room.aiConfig.context || ''}
-Acaba de entrar un donador llamado "${usuario}" que ha apoyado el canal.
-Escribe un saludo de bienvenida muy cálido, natural y diferente (máximo 16 palabras, sin comillas).`;
-
-            const respuesta = await askGemini(prompt);
-            const textoFinal = respuesta || `¡Qué alegría verte de nuevo por aquí, ${usuario}! Gracias por apoyar siempre.`;
-            io.to(roomId).emit('autoReply', { usuario, texto: textoFinal, tipo: 'ia_saludo' });
+            const textoFinal = pickRandomGreetPhrase(room, usuario);
+            io.to(roomId).emit('autoReply', { usuario, texto: textoFinal, tipo: 'saludo_donador' });
         });
 
         conn.on('roomUser', data => {
@@ -1251,7 +1299,7 @@ Escribe un saludo de bienvenida muy cálido, natural y diferente (máximo 16 pal
             }
         });
 
-        conn.on('chat', async (data) => {
+        conn.on('chat', (data) => {
             const uniqueId = String(data?.user?.uniqueId || data?.uniqueId || '').trim();
             const usuario = data.user?.nickname || uniqueId || data.nickname || 'Alguien';
             const mensaje = String(data.comment || data.content || '').trim();
@@ -1263,28 +1311,19 @@ Escribe un saludo de bienvenida muy cálido, natural y diferente (máximo 16 pal
             if (uniqueId) room.totalViewersSet.add(uniqueId);
             io.to(roomId).emit('chat', { usuario, mensaje, esSeguidor, esMod, esSub });
 
-            // Respuesta automática con IA independiente (usa solo el encabezado/contexto de IA)
-            if (!room.aiConfig.enabled || !room.aiConfig.autoReplyEnabled) return;
-            if (!mensaje || mensaje.length < 4) return;
-            const parecePregunta = mensaje.includes('?') || mensaje.includes('¿') ||
-                /\b(como|cómo|que|qué|cual|cuál|donde|dónde|clave|sala|juego|descarg|link|nombre|jugando)\b/i.test(mensaje);
-            if (!parecePregunta) return;
+            // Respuesta automática instantánea (juego, sala, clave)
+            if (!room.autoReplyConfig.enabled || !room.autoReplyConfig.chatReplyEnabled) return;
+            if (!mensaje || mensaje.length < 3) return;
+
+            const respuesta = buildQuickChatReply(room.autoReplyConfig, mensaje);
+            if (!respuesta) return;
 
             const now = Date.now();
-            const cooldownMs = (Number(room.aiConfig.cooldownSec) || 15) * 1000;
-            if (now - room.lastAiReplyAt < cooldownMs) return;
+            const cooldownMs = (Number(room.autoReplyConfig.cooldownSec) || 8) * 1000;
+            if (now - room.lastChatReplyAt < cooldownMs) return;
 
-            room.lastAiReplyAt = now;
-            const prompt = `Eres el asistente de un Live de TikTok. Usa exclusivamente estas instrucciones del streamer para responder:
-${room.aiConfig.context || 'Responde en español, tono amigable.'}
-
-Pregunta de ${usuario}: "${mensaje}"
-Responde en español, tono cálido, directo y en máximo 20 palabras (sin comillas).`;
-
-            const respuesta = await askGemini(prompt);
-            if (respuesta) {
-                io.to(roomId).emit('autoReply', { usuario, texto: respuesta, tipo: 'ia_respuesta' });
-            }
+            room.lastChatReplyAt = now;
+            io.to(roomId).emit('autoReply', { usuario, texto: respuesta, tipo: 'respuesta_rapida' });
         });
 
         conn.on('follow', data => {
